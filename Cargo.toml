@@ -1,0 +1,21 @@
+[package]
+name = "carve"
+version = "0.1.0"
+edition = "2021"
+description = "Split video files into transcription-ready audio chunks"
+license = "MIT"
+readme = "README.md"
+
+[dependencies]
+# CLI argument parsing
+clap = { version = "4", features = ["derive"] }
+
+# JSON serialization for manifest
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Error handling
+thiserror = "1"
+
+# Silence detection output parsing
+regex = "1"
