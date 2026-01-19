@@ -1,9 +1,9 @@
 # Implementation Plan
 
 **Generated:** 2026-01-18
-**Updated:** 2026-01-18 (Task 4.4 complete)
+**Updated:** 2026-01-18 (Task 5.1 complete)
 **Based on:** specs/*.md
-**Status:** Priority 1-2 complete, Priority 3 complete, Priority 4 complete
+**Status:** Priority 1-2 complete, Priority 3 complete, Priority 4 complete, Priority 5 in progress
 
 ## Overview
 
@@ -23,13 +23,13 @@ The Carve project has comprehensive specifications and a minimal project skeleto
 | CLI Interface | Complete | ✅ Complete | None |
 | Video Ingestion | Complete | ✅ Complete | None |
 | Silence Detection | Complete | ✅ Complete | None |
-| Chunk Planning | Complete | ❌ Not started | Greedy algorithm, silence matching |
+| Chunk Planning | Complete | 🔄 In progress | Greedy algorithm, silence matching |
 | Audio Extraction | Complete | ❌ Not started | ffmpeg extraction, format handling |
 | Output Management | Complete | ❌ Not started | Directory setup, manifest generation |
 
-**Total Gaps Identified:** 6 major components, 28 specific tasks (10 complete, 18 remaining)
+**Total Gaps Identified:** 6 major components, 28 specific tasks (11 complete, 17 remaining)
 
-**Completion Status:** 36% (10 of 28 tasks complete)
+**Completion Status:** 39% (11 of 28 tasks complete)
 
 ---
 
@@ -245,7 +245,8 @@ Enables intelligent splitting at natural break points.
 
 Core algorithm for determining split points.
 
-### 5.1 Implement Chunk and ChunkPlan types
+### 5.1 Implement Chunk and ChunkPlan types ✅
+- **Status:** COMPLETE
 - **Refs:** specs/chunk-planning.md
 - **Dependencies:** 1.2
 - **Complexity:** low
@@ -763,5 +764,39 @@ Final refinements for production quality.
   - test_silence_detector_debug_format: Debug trait verification
 - All requirements from specs/silence-detection.md Section 3.2 (SilenceDetector) implemented
 - Priority 4 (Silence Detection) is now complete
+- Manual validation performed (code review against spec)
+- NOTE: Cargo validation not run due to environment limitations (Rust not installed)
+
+### 2026-01-18: Task 5.1 Complete ✅
+- Implemented Chunk struct in src/planning/mod.rs with all required fields:
+  - index: usize, start: f64, end: f64, estimated_size_bytes: u64
+- Implemented ChunkPlan struct with all required fields:
+  - chunks: Vec<Chunk>, total_duration: f64, silence_splits: usize, forced_splits: usize
+- Added constructor methods with validation:
+  - Chunk::new() - validates that start <= end (panics on invalid input)
+  - ChunkPlan::new() - creates new plan with all metadata
+- Implemented Chunk methods:
+  - duration() - calculates chunk duration (end - start)
+- Implemented ChunkPlan helper methods:
+  - chunk_count() - returns number of chunks
+  - total_splits() - returns silence_splits + forced_splits
+- Added comprehensive unit tests (16 new tests):
+  - test_chunk_new: Basic constructor validation
+  - test_chunk_new_invalid_times: Panic test for invalid time range
+  - test_chunk_duration: Duration calculation with zero duration edge case
+  - test_chunk_equality: PartialEq trait testing
+  - test_chunk_clone: Clone trait verification
+  - test_chunk_edge_cases: Very small, very large, and offset chunks
+  - test_chunk_plan_new: Basic ChunkPlan constructor
+  - test_chunk_plan_chunk_count: Chunk counting including empty plan
+  - test_chunk_plan_total_splits: Split counting with various combinations
+  - test_chunk_plan_equality: PartialEq trait testing
+  - test_chunk_plan_clone: Clone trait verification
+  - test_chunk_plan_all_silence_splits: All silence splits scenario
+  - test_chunk_plan_all_forced_splits: All forced splits scenario
+  - test_chunk_plan_mixed_splits: Mixed silence and forced splits
+- Added derive traits: Debug, Clone, PartialEq for both types
+- Added comprehensive rustdoc documentation with examples
+- All requirements from specs/chunk-planning.md Section 3.1 and 3.2 implemented
 - Manual validation performed (code review against spec)
 - NOTE: Cargo validation not run due to environment limitations (Rust not installed)
