@@ -290,7 +290,7 @@ These are features from the original specs' "Open Questions" sections. They are 
 - [x] Task 12.7: Add error handling and user feedback
 
 ### Phase 3: Installation (Priority 13)
-- [ ] Task 13.1: Create install.sh script
+- [x] Task 13.1: Create install.sh script
 - [ ] Task 13.2: Test install script on macOS Intel
 - [ ] Task 13.3: Test install script on macOS ARM
 - [ ] Task 13.4: Test install script on Linux x86_64
@@ -300,7 +300,7 @@ These are features from the original specs' "Open Questions" sections. They are 
 - [ ] Task 14.1: `--dry-run` flag (optional)
 - [ ] Task 14.2: Integration tests (optional)
 
-**Total Remaining Tasks:** 6 (excluding optional enhancements)
+**Total Remaining Tasks:** 5 (excluding optional enhancements)
 
 ---
 
@@ -415,14 +415,14 @@ These are features from the original specs' "Open Questions" sections. They are 
 | CLI subcommand structure | ✅ Implemented |
 | UpgradeError types | ✅ Implemented |
 
-#### installation.md ❌
+#### installation.md 🟡
 | Feature | Status |
 |---------|--------|
-| scripts/install.sh | ❌ Not Implemented |
-| Platform detection | ❌ Not Implemented |
-| Latest version fetching | ❌ Not Implemented |
-| Download and extraction | ❌ Not Implemented |
-| PATH check | ❌ Not Implemented |
+| scripts/install.sh | ✅ Implemented |
+| Platform detection | ✅ Implemented |
+| Latest version fetching | ✅ Implemented |
+| Download and extraction | ✅ Implemented |
+| PATH check | ✅ Implemented |
 | README.md with install docs | ❌ Not Implemented |
 
 ---
