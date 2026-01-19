@@ -1,5 +1,5 @@
 # Fresher configuration
-# Generated: 2026-01-19T01:21:52Z
+# Generated: 2026-01-19T01:27:24Z
 # Project type: rust
 
 [fresher]
@@ -25,6 +25,6 @@ enabled = true
 timeout = 30
 
 [docker]
-use_docker = true
+use_docker = false
 memory = "4g"
 cpus = "2"
