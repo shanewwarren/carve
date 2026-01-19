@@ -38,6 +38,22 @@ impl UpgradeInfo {
             download_url,
         }
     }
+
+    /// Prints the version check result to stdout.
+    ///
+    /// Displays current and latest versions, and whether an update is available.
+    pub fn print_check_result(&self) {
+        println!("Current version: v{}", self.current_version);
+        println!("Latest version:  v{}", self.latest_version);
+
+        if self.is_update_available {
+            println!("Update available! Run 'carve upgrade' to install.");
+        } else if self.current_version > self.latest_version {
+            println!("You're running a development version ahead of the latest release.");
+        } else {
+            println!("You're running the latest version.");
+        }
+    }
 }
 
 /// GitHub release metadata from the API.
@@ -266,5 +282,38 @@ mod tests {
 
         let url = find_artifact_url(&release, "aarch64-unknown-linux-gnu");
         assert!(url.is_none());
+    }
+
+    #[test]
+    fn test_upgrade_info_print_check_result_update_available() {
+        // This test verifies the method doesn't panic
+        // Actual output verification would require capturing stdout
+        let current = Version::new(0, 1, 0);
+        let latest = Version::new(0, 2, 0);
+        let info = UpgradeInfo::new(current, latest, Some("http://example.com".to_string()));
+
+        // Should not panic
+        info.print_check_result();
+    }
+
+    #[test]
+    fn test_upgrade_info_print_check_result_up_to_date() {
+        let current = Version::new(0, 2, 0);
+        let latest = Version::new(0, 2, 0);
+        let info = UpgradeInfo::new(current, latest, None);
+
+        // Should not panic
+        info.print_check_result();
+    }
+
+    #[test]
+    fn test_upgrade_info_print_check_result_dev_version() {
+        // Edge case: local version is newer (e.g., dev build)
+        let current = Version::new(0, 3, 0);
+        let latest = Version::new(0, 2, 0);
+        let info = UpgradeInfo::new(current, latest, None);
+
+        // Should not panic
+        info.print_check_result();
     }
 }

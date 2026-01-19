@@ -283,9 +283,9 @@ These are features from the original specs' "Open Questions" sections. They are 
 ### Phase 2: Self-Update (Priority 12)
 - [x] Task 12.1: Add upgrade dependencies to Cargo.toml
 - [x] Task 12.2: Create upgrade module structure
-- [ ] Task 12.3: Implement version checking (`--check`)
-- [ ] Task 12.4: Implement binary download and extraction
-- [ ] Task 12.5: Implement atomic binary replacement
+- [x] Task 12.3: Implement version checking (`--check`)
+- [x] Task 12.4: Implement binary download and extraction
+- [x] Task 12.5: Implement atomic binary replacement
 - [ ] Task 12.6: Refactor CLI to subcommands
 - [ ] Task 12.7: Add error handling and user feedback
 
@@ -300,7 +300,7 @@ These are features from the original specs' "Open Questions" sections. They are 
 - [ ] Task 14.1: `--dry-run` flag (optional)
 - [ ] Task 14.2: Integration tests (optional)
 
-**Total Remaining Tasks:** 16 (excluding optional enhancements)
+**Total Remaining Tasks:** 13 (excluding optional enhancements)
 
 ---
 
@@ -403,17 +403,17 @@ These are features from the original specs' "Open Questions" sections. They are 
 | GitHub Release creation | ❌ Not Implemented |
 | Auto-generated release notes | ❌ Not Implemented |
 
-#### self-update.md ❌
+#### self-update.md 🟡 (Partial)
 | Feature | Status |
 |---------|--------|
-| `carve upgrade` command | ❌ Not Implemented |
-| `carve upgrade --check` flag | ❌ Not Implemented |
-| GitHub API integration | ❌ Not Implemented |
-| Platform detection | ❌ Not Implemented |
-| Binary download/extraction | ❌ Not Implemented |
-| Atomic binary replacement | ❌ Not Implemented |
+| `carve upgrade` command | ❌ Not Wired (CLI refactor needed) |
+| `carve upgrade --check` flag | ❌ Not Wired (CLI refactor needed) |
+| GitHub API integration | ✅ Implemented |
+| Platform detection | ✅ Implemented |
+| Binary download/extraction | ✅ Implemented |
+| Atomic binary replacement | ✅ Implemented |
 | CLI subcommand structure | ❌ Not Implemented |
-| UpgradeError types | ❌ Not Implemented |
+| UpgradeError types | ✅ Implemented |
 
 #### installation.md ❌
 | Feature | Status |
@@ -440,8 +440,8 @@ These are features from the original specs' "Open Questions" sections. They are 
 | extraction/mod.rs | 50 tests | ✅ All passing |
 | output/mod.rs | 44 tests | ✅ All passing |
 | main.rs | - | (integration via other modules) |
-| upgrade/ | - | ❌ Not Implemented |
-| **Total** | **206+ tests** | **All passing** |
+| upgrade/ | 14 tests | ✅ All passing |
+| **Total** | **225 tests** | **All passing** |
 
 ---
 
