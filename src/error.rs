@@ -87,6 +87,25 @@ pub enum CarveError {
     // JSON errors
     #[error("JSON serialization error: {0}")]
     JsonError(#[from] serde_json::Error),
+
+    // Upgrade errors
+    #[error("HTTP request failed: {0}")]
+    UpgradeHttp(String),
+
+    #[error("Failed to parse JSON response: {0}")]
+    UpgradeJson(String),
+
+    #[error("Invalid version format: {0}")]
+    UpgradeInvalidVersion(String),
+
+    #[error("No releases found on GitHub")]
+    UpgradeNoRelease,
+
+    #[error("No binary available for platform: {os}-{arch}")]
+    UpgradeNoBinary { os: String, arch: String },
+
+    #[error("Cannot determine executable path")]
+    UpgradeNoExecutablePath,
 }
 
 /// Specialized result type for Carve operations

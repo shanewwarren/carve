@@ -21,7 +21,7 @@ thiserror = "1"
 regex = "1"
 
 # Self-update dependencies
-ureq = "2"          # HTTP client (minimal, no async runtime)
+ureq = { version = "2", features = ["json"] }  # HTTP client (minimal, no async runtime)
 semver = "1"        # Version comparison
 flate2 = "1"        # Gzip decompression
 tar = "0.4"         # Tar archive extraction

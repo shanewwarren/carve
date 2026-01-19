@@ -6,6 +6,7 @@ mod ingestion;
 mod output;
 mod planning;
 mod silence;
+mod upgrade;
 
 use clap::Parser;
 use cli::Args;

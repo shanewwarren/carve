@@ -282,7 +282,7 @@ These are features from the original specs' "Open Questions" sections. They are 
 
 ### Phase 2: Self-Update (Priority 12)
 - [x] Task 12.1: Add upgrade dependencies to Cargo.toml
-- [ ] Task 12.2: Create upgrade module structure
+- [x] Task 12.2: Create upgrade module structure
 - [ ] Task 12.3: Implement version checking (`--check`)
 - [ ] Task 12.4: Implement binary download and extraction
 - [ ] Task 12.5: Implement atomic binary replacement
