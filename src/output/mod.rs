@@ -2,7 +2,275 @@
 
 use crate::config::AudioFormat;
 use crate::error::{CarveError, Result};
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+
+// ============================================
+// Manifest Types
+// ============================================
+
+/// Root manifest structure containing all metadata about the extraction.
+///
+/// The manifest is written as `manifest.json` in the output directory after
+/// all chunks are extracted. It provides complete metadata for downstream
+/// processing and automation.
+///
+/// # Example JSON
+///
+/// ```json
+/// {
+///   "version": "1.0",
+///   "created_at": "2026-01-19T10:30:00Z",
+///   "input": { ... },
+///   "config": { ... },
+///   "chunks": [ ... ],
+///   "summary": { ... }
+/// }
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(dead_code)] // Will be used in Task 7.4 (manifest generation)
+pub struct Manifest {
+    /// Manifest format version (currently "1.0")
+    pub version: String,
+
+    /// ISO 8601 timestamp of when the manifest was created
+    pub created_at: String,
+
+    /// Metadata about the input file
+    pub input: ManifestInput,
+
+    /// Configuration used for extraction
+    pub config: ManifestConfig,
+
+    /// List of all extracted chunks
+    pub chunks: Vec<ManifestChunk>,
+
+    /// Summary statistics for the extraction
+    pub summary: ManifestSummary,
+}
+
+/// Metadata about the input file that was processed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(dead_code)] // Will be used in Task 7.4 (manifest generation)
+pub struct ManifestInput {
+    /// Path to the original input file
+    pub path: String,
+
+    /// Total duration of the input file in seconds
+    pub duration_secs: f64,
+
+    /// Format/container of the input file (e.g., "mp4", "mov", "wav")
+    pub format: String,
+}
+
+/// Configuration parameters used for the extraction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(dead_code)] // Will be used in Task 7.4 (manifest generation)
+pub struct ManifestConfig {
+    /// Maximum chunk size limit in megabytes
+    pub max_size_mb: u32,
+
+    /// Output audio format (e.g., "mp3", "m4a", "wav")
+    pub format: String,
+
+    /// Audio bitrate in kbps (None for lossless formats)
+    pub bitrate_kbps: Option<u32>,
+
+    /// Whether silence detection was enabled
+    pub silence_detection: bool,
+}
+
+/// Metadata for a single extracted chunk.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(dead_code)] // Will be used in Task 7.4 (manifest generation)
+pub struct ManifestChunk {
+    /// Zero-based index of the chunk in the sequence
+    pub index: usize,
+
+    /// Filename of the chunk (e.g., "chunk_001.mp3")
+    pub filename: String,
+
+    /// Start time in the source file (seconds)
+    pub start_secs: f64,
+
+    /// End time in the source file (seconds)
+    pub end_secs: f64,
+
+    /// Duration of the chunk (seconds)
+    pub duration_secs: f64,
+
+    /// Actual file size in bytes
+    pub size_bytes: u64,
+
+    /// Type of split: "silence" or "forced"
+    pub split_type: String,
+}
+
+/// Summary statistics for the extraction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(dead_code)] // Will be used in Task 7.4 (manifest generation)
+pub struct ManifestSummary {
+    /// Total number of chunks extracted
+    pub total_chunks: usize,
+
+    /// Total size of all chunks in bytes
+    pub total_size_bytes: u64,
+
+    /// Number of splits that occurred at silence intervals
+    pub silence_splits: usize,
+
+    /// Number of forced splits (no suitable silence found)
+    pub forced_splits: usize,
+
+    /// Size of the largest chunk in bytes
+    pub largest_chunk_bytes: u64,
+
+    /// Size of the smallest chunk in bytes
+    pub smallest_chunk_bytes: u64,
+}
+
+// ============================================
+// Manifest Constructors
+// ============================================
+
+#[allow(dead_code)] // Will be used in Task 7.4 (manifest generation)
+impl Manifest {
+    /// Creates a new Manifest with all fields.
+    pub fn new(
+        version: String,
+        created_at: String,
+        input: ManifestInput,
+        config: ManifestConfig,
+        chunks: Vec<ManifestChunk>,
+        summary: ManifestSummary,
+    ) -> Self {
+        Self {
+            version,
+            created_at,
+            input,
+            config,
+            chunks,
+            summary,
+        }
+    }
+
+    /// Creates a new Manifest with the current version ("1.0").
+    pub fn with_current_version(
+        created_at: String,
+        input: ManifestInput,
+        config: ManifestConfig,
+        chunks: Vec<ManifestChunk>,
+        summary: ManifestSummary,
+    ) -> Self {
+        Self::new("1.0".to_string(), created_at, input, config, chunks, summary)
+    }
+}
+
+#[allow(dead_code)] // Will be used in Task 7.4 (manifest generation)
+impl ManifestInput {
+    /// Creates a new ManifestInput.
+    pub fn new(path: String, duration_secs: f64, format: String) -> Self {
+        Self {
+            path,
+            duration_secs,
+            format,
+        }
+    }
+}
+
+#[allow(dead_code)] // Will be used in Task 7.4 (manifest generation)
+impl ManifestConfig {
+    /// Creates a new ManifestConfig.
+    pub fn new(
+        max_size_mb: u32,
+        format: String,
+        bitrate_kbps: Option<u32>,
+        silence_detection: bool,
+    ) -> Self {
+        Self {
+            max_size_mb,
+            format,
+            bitrate_kbps,
+            silence_detection,
+        }
+    }
+}
+
+#[allow(dead_code)] // Will be used in Task 7.4 (manifest generation)
+impl ManifestChunk {
+    /// Creates a new ManifestChunk.
+    pub fn new(
+        index: usize,
+        filename: String,
+        start_secs: f64,
+        end_secs: f64,
+        size_bytes: u64,
+        split_type: String,
+    ) -> Self {
+        Self {
+            index,
+            filename,
+            start_secs,
+            end_secs,
+            duration_secs: end_secs - start_secs,
+            size_bytes,
+            split_type,
+        }
+    }
+}
+
+#[allow(dead_code)] // Will be used in Task 7.4 (manifest generation)
+impl ManifestSummary {
+    /// Creates a new ManifestSummary.
+    pub fn new(
+        total_chunks: usize,
+        total_size_bytes: u64,
+        silence_splits: usize,
+        forced_splits: usize,
+        largest_chunk_bytes: u64,
+        smallest_chunk_bytes: u64,
+    ) -> Self {
+        Self {
+            total_chunks,
+            total_size_bytes,
+            silence_splits,
+            forced_splits,
+            largest_chunk_bytes,
+            smallest_chunk_bytes,
+        }
+    }
+
+    /// Creates a ManifestSummary from a list of chunk sizes and split counts.
+    ///
+    /// # Arguments
+    ///
+    /// * `chunk_sizes` - Vector of chunk sizes in bytes
+    /// * `silence_splits` - Number of splits at silence intervals
+    /// * `forced_splits` - Number of forced splits
+    pub fn from_chunk_sizes(
+        chunk_sizes: &[u64],
+        silence_splits: usize,
+        forced_splits: usize,
+    ) -> Self {
+        let total_chunks = chunk_sizes.len();
+        let total_size_bytes: u64 = chunk_sizes.iter().sum();
+        let largest_chunk_bytes = chunk_sizes.iter().copied().max().unwrap_or(0);
+        let smallest_chunk_bytes = chunk_sizes.iter().copied().min().unwrap_or(0);
+
+        Self {
+            total_chunks,
+            total_size_bytes,
+            silence_splits,
+            forced_splits,
+            largest_chunk_bytes,
+            smallest_chunk_bytes,
+        }
+    }
+}
+
+// ============================================
+// OutputManager
+// ============================================
 
 /// Manages output directory and file generation for extracted audio chunks.
 ///
@@ -350,5 +618,379 @@ mod tests {
         // Second prepare should fail
         let result = manager.prepare();
         assert!(matches!(result, Err(CarveError::OutputDirectoryExists(_))));
+    }
+
+    // ============================================
+    // Manifest type tests
+    // ============================================
+
+    #[test]
+    fn test_manifest_input_new() {
+        let input = ManifestInput::new(
+            "/path/to/video.mp4".to_string(),
+            3600.5,
+            "mp4".to_string(),
+        );
+
+        assert_eq!(input.path, "/path/to/video.mp4");
+        assert_eq!(input.duration_secs, 3600.5);
+        assert_eq!(input.format, "mp4");
+    }
+
+    #[test]
+    fn test_manifest_config_new() {
+        let config = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
+
+        assert_eq!(config.max_size_mb, 25);
+        assert_eq!(config.format, "mp3");
+        assert_eq!(config.bitrate_kbps, Some(64));
+        assert!(config.silence_detection);
+    }
+
+    #[test]
+    fn test_manifest_config_no_bitrate() {
+        let config = ManifestConfig::new(50, "wav".to_string(), None, false);
+
+        assert_eq!(config.max_size_mb, 50);
+        assert_eq!(config.format, "wav");
+        assert_eq!(config.bitrate_kbps, None);
+        assert!(!config.silence_detection);
+    }
+
+    #[test]
+    fn test_manifest_chunk_new() {
+        let chunk = ManifestChunk::new(
+            0,
+            "chunk_001.mp3".to_string(),
+            0.0,
+            890.5,
+            7124000,
+            "silence".to_string(),
+        );
+
+        assert_eq!(chunk.index, 0);
+        assert_eq!(chunk.filename, "chunk_001.mp3");
+        assert_eq!(chunk.start_secs, 0.0);
+        assert_eq!(chunk.end_secs, 890.5);
+        assert_eq!(chunk.duration_secs, 890.5); // Automatically calculated
+        assert_eq!(chunk.size_bytes, 7124000);
+        assert_eq!(chunk.split_type, "silence");
+    }
+
+    #[test]
+    fn test_manifest_chunk_duration_calculation() {
+        let chunk = ManifestChunk::new(
+            5,
+            "chunk_006.mp3".to_string(),
+            100.5,
+            250.75,
+            5000000,
+            "forced".to_string(),
+        );
+
+        // duration_secs should be calculated as end - start
+        assert!((chunk.duration_secs - 150.25).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_manifest_summary_new() {
+        let summary = ManifestSummary::new(4, 28500000, 3, 1, 7200000, 7050000);
+
+        assert_eq!(summary.total_chunks, 4);
+        assert_eq!(summary.total_size_bytes, 28500000);
+        assert_eq!(summary.silence_splits, 3);
+        assert_eq!(summary.forced_splits, 1);
+        assert_eq!(summary.largest_chunk_bytes, 7200000);
+        assert_eq!(summary.smallest_chunk_bytes, 7050000);
+    }
+
+    #[test]
+    fn test_manifest_summary_from_chunk_sizes() {
+        let chunk_sizes = vec![7000000, 7200000, 6800000, 7100000];
+        let summary = ManifestSummary::from_chunk_sizes(&chunk_sizes, 3, 0);
+
+        assert_eq!(summary.total_chunks, 4);
+        assert_eq!(summary.total_size_bytes, 28100000);
+        assert_eq!(summary.silence_splits, 3);
+        assert_eq!(summary.forced_splits, 0);
+        assert_eq!(summary.largest_chunk_bytes, 7200000);
+        assert_eq!(summary.smallest_chunk_bytes, 6800000);
+    }
+
+    #[test]
+    fn test_manifest_summary_from_empty_chunks() {
+        let chunk_sizes: Vec<u64> = vec![];
+        let summary = ManifestSummary::from_chunk_sizes(&chunk_sizes, 0, 0);
+
+        assert_eq!(summary.total_chunks, 0);
+        assert_eq!(summary.total_size_bytes, 0);
+        assert_eq!(summary.largest_chunk_bytes, 0);
+        assert_eq!(summary.smallest_chunk_bytes, 0);
+    }
+
+    #[test]
+    fn test_manifest_summary_from_single_chunk() {
+        let chunk_sizes = vec![5000000];
+        let summary = ManifestSummary::from_chunk_sizes(&chunk_sizes, 0, 0);
+
+        assert_eq!(summary.total_chunks, 1);
+        assert_eq!(summary.total_size_bytes, 5000000);
+        assert_eq!(summary.largest_chunk_bytes, 5000000);
+        assert_eq!(summary.smallest_chunk_bytes, 5000000);
+    }
+
+    #[test]
+    fn test_manifest_new() {
+        let input = ManifestInput::new("/path/video.mp4".to_string(), 3600.0, "mp4".to_string());
+        let config = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
+        let chunks = vec![ManifestChunk::new(
+            0,
+            "chunk_001.mp3".to_string(),
+            0.0,
+            900.0,
+            7000000,
+            "silence".to_string(),
+        )];
+        let summary = ManifestSummary::new(1, 7000000, 1, 0, 7000000, 7000000);
+
+        let manifest = Manifest::new(
+            "1.0".to_string(),
+            "2026-01-19T10:30:00Z".to_string(),
+            input.clone(),
+            config.clone(),
+            chunks.clone(),
+            summary.clone(),
+        );
+
+        assert_eq!(manifest.version, "1.0");
+        assert_eq!(manifest.created_at, "2026-01-19T10:30:00Z");
+        assert_eq!(manifest.input, input);
+        assert_eq!(manifest.config, config);
+        assert_eq!(manifest.chunks, chunks);
+        assert_eq!(manifest.summary, summary);
+    }
+
+    #[test]
+    fn test_manifest_with_current_version() {
+        let input = ManifestInput::new("/path/video.mp4".to_string(), 1800.0, "mp4".to_string());
+        let config = ManifestConfig::new(20, "m4a".to_string(), Some(128), false);
+        let chunks = vec![];
+        let summary = ManifestSummary::new(0, 0, 0, 0, 0, 0);
+
+        let manifest = Manifest::with_current_version(
+            "2026-01-19T12:00:00Z".to_string(),
+            input,
+            config,
+            chunks,
+            summary,
+        );
+
+        // Version should be automatically set to "1.0"
+        assert_eq!(manifest.version, "1.0");
+        assert_eq!(manifest.created_at, "2026-01-19T12:00:00Z");
+    }
+
+    #[test]
+    fn test_manifest_serialization() {
+        let input = ManifestInput::new("/test/video.mp4".to_string(), 1000.0, "mp4".to_string());
+        let config = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
+        let chunks = vec![ManifestChunk::new(
+            0,
+            "chunk_001.mp3".to_string(),
+            0.0,
+            500.0,
+            4000000,
+            "silence".to_string(),
+        )];
+        let summary = ManifestSummary::new(1, 4000000, 1, 0, 4000000, 4000000);
+        let manifest = Manifest::with_current_version(
+            "2026-01-19T10:00:00Z".to_string(),
+            input,
+            config,
+            chunks,
+            summary,
+        );
+
+        // Serialize to JSON
+        let json = serde_json::to_string_pretty(&manifest).unwrap();
+
+        // Verify key fields are in the JSON
+        assert!(json.contains("\"version\": \"1.0\""));
+        assert!(json.contains("\"created_at\": \"2026-01-19T10:00:00Z\""));
+        assert!(json.contains("\"path\": \"/test/video.mp4\""));
+        assert!(json.contains("\"max_size_mb\": 25"));
+        assert!(json.contains("\"silence_detection\": true"));
+        assert!(json.contains("\"chunk_001.mp3\""));
+        assert!(json.contains("\"split_type\": \"silence\""));
+        assert!(json.contains("\"total_chunks\": 1"));
+    }
+
+    #[test]
+    fn test_manifest_deserialization() {
+        let json = r#"{
+            "version": "1.0",
+            "created_at": "2026-01-19T15:00:00Z",
+            "input": {
+                "path": "/input/movie.mov",
+                "duration_secs": 7200.0,
+                "format": "mov"
+            },
+            "config": {
+                "max_size_mb": 30,
+                "format": "flac",
+                "bitrate_kbps": null,
+                "silence_detection": false
+            },
+            "chunks": [
+                {
+                    "index": 0,
+                    "filename": "chunk_001.flac",
+                    "start_secs": 0.0,
+                    "end_secs": 1800.0,
+                    "duration_secs": 1800.0,
+                    "size_bytes": 25000000,
+                    "split_type": "forced"
+                }
+            ],
+            "summary": {
+                "total_chunks": 1,
+                "total_size_bytes": 25000000,
+                "silence_splits": 0,
+                "forced_splits": 1,
+                "largest_chunk_bytes": 25000000,
+                "smallest_chunk_bytes": 25000000
+            }
+        }"#;
+
+        let manifest: Manifest = serde_json::from_str(json).unwrap();
+
+        assert_eq!(manifest.version, "1.0");
+        assert_eq!(manifest.created_at, "2026-01-19T15:00:00Z");
+        assert_eq!(manifest.input.path, "/input/movie.mov");
+        assert_eq!(manifest.input.duration_secs, 7200.0);
+        assert_eq!(manifest.config.max_size_mb, 30);
+        assert_eq!(manifest.config.bitrate_kbps, None);
+        assert!(!manifest.config.silence_detection);
+        assert_eq!(manifest.chunks.len(), 1);
+        assert_eq!(manifest.chunks[0].split_type, "forced");
+        assert_eq!(manifest.summary.forced_splits, 1);
+    }
+
+    #[test]
+    fn test_manifest_roundtrip() {
+        let input = ManifestInput::new("/roundtrip/test.mp4".to_string(), 500.0, "mp4".to_string());
+        let config = ManifestConfig::new(10, "ogg".to_string(), Some(96), true);
+        let chunks = vec![
+            ManifestChunk::new(
+                0,
+                "chunk_001.ogg".to_string(),
+                0.0,
+                250.0,
+                3000000,
+                "silence".to_string(),
+            ),
+            ManifestChunk::new(
+                1,
+                "chunk_002.ogg".to_string(),
+                250.0,
+                500.0,
+                3100000,
+                "forced".to_string(),
+            ),
+        ];
+        let summary = ManifestSummary::new(2, 6100000, 1, 1, 3100000, 3000000);
+        let original =
+            Manifest::with_current_version("2026-01-19T00:00:00Z".to_string(), input, config, chunks, summary);
+
+        // Serialize and deserialize
+        let json = serde_json::to_string(&original).unwrap();
+        let deserialized: Manifest = serde_json::from_str(&json).unwrap();
+
+        // Should be exactly equal
+        assert_eq!(original, deserialized);
+    }
+
+    #[test]
+    fn test_manifest_clone() {
+        let input = ManifestInput::new("/clone/test.mp4".to_string(), 100.0, "mp4".to_string());
+        let config = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
+        let chunks = vec![];
+        let summary = ManifestSummary::new(0, 0, 0, 0, 0, 0);
+        let manifest =
+            Manifest::with_current_version("2026-01-19T00:00:00Z".to_string(), input, config, chunks, summary);
+
+        let cloned = manifest.clone();
+        assert_eq!(manifest, cloned);
+    }
+
+    #[test]
+    fn test_manifest_debug() {
+        let input = ManifestInput::new("/debug/test.mp4".to_string(), 100.0, "mp4".to_string());
+        let config = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
+        let chunks = vec![];
+        let summary = ManifestSummary::new(0, 0, 0, 0, 0, 0);
+        let manifest =
+            Manifest::with_current_version("2026-01-19T00:00:00Z".to_string(), input, config, chunks, summary);
+
+        let debug_str = format!("{:?}", manifest);
+        assert!(debug_str.contains("Manifest"));
+        assert!(debug_str.contains("1.0"));
+    }
+
+    #[test]
+    fn test_manifest_example_from_spec() {
+        // Test based on the example in specs/output-management.md Section 5
+        let input = ManifestInput::new(
+            "/path/to/video.mp4".to_string(),
+            3600.5,
+            "mp4".to_string(),
+        );
+        let config = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
+        let chunks = vec![
+            ManifestChunk::new(
+                0,
+                "chunk_001.mp3".to_string(),
+                0.0,
+                890.5,
+                7124000,
+                "silence".to_string(),
+            ),
+            ManifestChunk::new(
+                1,
+                "chunk_002.mp3".to_string(),
+                890.5,
+                1785.2,
+                7157600,
+                "silence".to_string(),
+            ),
+        ];
+        let summary = ManifestSummary::new(4, 28500000, 3, 0, 7200000, 7050000);
+
+        let manifest = Manifest::with_current_version(
+            "2026-01-18T10:30:00Z".to_string(),
+            input,
+            config,
+            chunks,
+            summary,
+        );
+
+        // Verify structure matches spec example
+        assert_eq!(manifest.version, "1.0");
+        assert_eq!(manifest.input.duration_secs, 3600.5);
+        assert_eq!(manifest.config.max_size_mb, 25);
+        assert_eq!(manifest.config.bitrate_kbps, Some(64));
+        assert!(manifest.config.silence_detection);
+        assert_eq!(manifest.chunks.len(), 2);
+        assert_eq!(manifest.chunks[0].filename, "chunk_001.mp3");
+        assert_eq!(manifest.chunks[1].start_secs, 890.5);
+
+        // Serialize and verify JSON structure
+        let json = serde_json::to_string_pretty(&manifest).unwrap();
+        assert!(json.contains("\"version\""));
+        assert!(json.contains("\"created_at\""));
+        assert!(json.contains("\"input\""));
+        assert!(json.contains("\"config\""));
+        assert!(json.contains("\"chunks\""));
+        assert!(json.contains("\"summary\""));
     }
 }
