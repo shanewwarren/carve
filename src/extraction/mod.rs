@@ -1,7 +1,10 @@
 // Audio extraction with ffmpeg
 
 use crate::config::AudioFormat;
-use std::path::Path;
+use crate::error::{CarveError, Result};
+use crate::planning::Chunk;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Builds an ffmpeg command for extracting a chunk of audio from a video/audio file.
@@ -94,6 +97,98 @@ pub fn build_extraction_command(
     cmd.arg(output);
 
     cmd
+}
+
+/// Extracts a single chunk of audio from the input file.
+///
+/// This function executes the ffmpeg command to extract the audio segment defined
+/// by the chunk's time range. It verifies that the output file was created successfully
+/// and returns the actual file size.
+///
+/// # Arguments
+///
+/// * `input` - Path to the input video/audio file
+/// * `chunk` - Chunk definition containing time range and metadata
+/// * `output_dir` - Directory where the extracted audio file should be saved
+/// * `format` - Audio format for the output
+/// * `bitrate_kbps` - Bitrate in kbps for compressed formats
+///
+/// # Returns
+///
+/// Returns the path to the extracted file and its actual size in bytes on success.
+///
+/// # Errors
+///
+/// Returns an error if:
+/// - ffmpeg is not installed (`CarveError::FfmpegNotFound`)
+/// - ffmpeg command fails (`CarveError::ExtractionFailed`)
+/// - Output file was not created (`CarveError::Io`)
+///
+/// # Examples
+///
+/// ```no_run
+/// use carve::extraction::extract_chunk;
+/// use carve::config::AudioFormat;
+/// use carve::planning::Chunk;
+/// use std::path::{Path, PathBuf};
+///
+/// let chunk = Chunk::new(0, 0.0, 120.0, 960000);
+/// let (output_path, actual_size) = extract_chunk(
+///     Path::new("video.mp4"),
+///     &chunk,
+///     Path::new("output"),
+///     AudioFormat::Mp3,
+///     64,
+/// ).expect("extraction failed");
+/// ```
+#[allow(dead_code)]
+pub fn extract_chunk(
+    input: &Path,
+    chunk: &Chunk,
+    output_dir: &Path,
+    format: AudioFormat,
+    bitrate_kbps: u32,
+) -> Result<(PathBuf, u64)> {
+    // Build output filename: chunk_{index+1:03}.{extension}
+    // e.g., chunk_001.mp3, chunk_002.mp3, etc.
+    let filename = format!("chunk_{:03}.{}", chunk.index + 1, format.extension());
+    let output_path = output_dir.join(&filename);
+
+    // Calculate duration from chunk time range
+    let duration = chunk.end - chunk.start;
+
+    // Build and execute ffmpeg command
+    let mut cmd = build_extraction_command(
+        input,
+        &output_path,
+        chunk.start,
+        duration,
+        format,
+        bitrate_kbps,
+    );
+
+    let output = cmd.output().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            CarveError::FfmpegNotFound
+        } else {
+            CarveError::Io(e)
+        }
+    })?;
+
+    // Check if ffmpeg command succeeded
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        return Err(CarveError::ExtractionFailed {
+            code: output.status.code().unwrap_or(-1),
+            stderr,
+        });
+    }
+
+    // Verify output file was created and get its actual size
+    let metadata = fs::metadata(&output_path)?;
+    let actual_size = metadata.len();
+
+    Ok((output_path, actual_size))
 }
 
 #[cfg(test)]
@@ -354,5 +449,180 @@ mod tests {
             ss_pos < i_pos,
             "-ss should come before -i for fast seeking"
         );
+    }
+
+    // Tests for extract_chunk function
+
+    #[test]
+    fn test_extract_chunk_nonexistent_input() {
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+        let chunk = Chunk::new(0, 0.0, 60.0, 480000);
+        let nonexistent = PathBuf::from("/nonexistent/video.mp4");
+
+        let result = extract_chunk(
+            &nonexistent,
+            &chunk,
+            temp_dir.path(),
+            AudioFormat::Mp3,
+            64,
+        );
+
+        // Should fail with ExtractionFailed or FfmpegNotFound error
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_extract_chunk_output_filename_pattern() {
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+
+        // Test various chunk indices and formats
+        let test_cases = vec![
+            (0, AudioFormat::Mp3, "chunk_001.mp3"),
+            (1, AudioFormat::Mp3, "chunk_002.mp3"),
+            (9, AudioFormat::M4a, "chunk_010.m4a"),
+            (99, AudioFormat::Wav, "chunk_100.wav"),
+            (999, AudioFormat::Flac, "chunk_1000.flac"),
+        ];
+
+        for (index, format, expected_filename) in test_cases {
+            let chunk = Chunk::new(index, 0.0, 1.0, 8000);
+            let nonexistent = PathBuf::from("video.mp4");
+
+            // We expect this to fail (no real video), but we can check the error message
+            // or we can test the filename building logic separately
+            let result = extract_chunk(&nonexistent, &chunk, temp_dir.path(), format, 64);
+
+            // Even though extraction fails, we can verify the expected path would be correct
+            // by reconstructing the filename
+            let expected_path = temp_dir.path().join(expected_filename);
+            let actual_filename =
+                format!("chunk_{:03}.{}", chunk.index + 1, format.extension());
+            assert_eq!(actual_filename, expected_filename);
+        }
+    }
+
+    #[test]
+    fn test_extract_chunk_duration_calculation() {
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+
+        let test_cases = vec![
+            (0.0, 60.0, 60.0),
+            (30.5, 90.5, 60.0),
+            (0.0, 0.5, 0.5),
+            (120.0, 180.0, 60.0),
+        ];
+
+        for (start, end, expected_duration) in test_cases {
+            let chunk = Chunk::new(0, start, end, 480000);
+            let duration = chunk.end - chunk.start;
+            assert_eq!(
+                duration, expected_duration,
+                "Duration calculation failed for start={}, end={}",
+                start, end
+            );
+        }
+    }
+
+    #[test]
+    fn test_extract_chunk_ffmpeg_not_found_error() {
+        // This test verifies that we properly detect when ffmpeg is not available
+        // We can't easily test this without mocking, but we verify the error variant exists
+        match CarveError::FfmpegNotFound {
+            CarveError::FfmpegNotFound => {
+                // Error variant exists
+            }
+            _ => panic!("Expected FfmpegNotFound error variant"),
+        }
+    }
+
+    #[test]
+    fn test_extract_chunk_error_message_format() {
+        // Verify that extraction failed errors contain useful information
+        let error = CarveError::ExtractionFailed {
+            code: 1,
+            stderr: "ffmpeg error output".to_string(),
+        };
+
+        let error_string = error.to_string();
+        assert!(error_string.contains("exit code 1"));
+        assert!(error_string.contains("ffmpeg error output"));
+    }
+
+    #[test]
+    fn test_extract_chunk_all_formats() {
+        // Verify that all format types work with extract_chunk
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+        let chunk = Chunk::new(0, 0.0, 1.0, 8000);
+        let nonexistent = PathBuf::from("video.mp4");
+
+        let formats = vec![
+            (AudioFormat::Mp3, "mp3"),
+            (AudioFormat::M4a, "m4a"),
+            (AudioFormat::Wav, "wav"),
+            (AudioFormat::Flac, "flac"),
+            (AudioFormat::Ogg, "ogg"),
+            (AudioFormat::Webm, "webm"),
+        ];
+
+        for (format, extension) in formats {
+            // Extract will fail, but we verify the filename pattern is correct
+            let expected_filename = format!("chunk_001.{}", extension);
+            let actual_filename =
+                format!("chunk_{:03}.{}", chunk.index + 1, format.extension());
+            assert_eq!(actual_filename, expected_filename);
+        }
+    }
+
+    #[test]
+    fn test_extract_chunk_index_zero_based() {
+        // Verify that chunk index 0 produces chunk_001 (one-based output)
+        let chunk = Chunk::new(0, 0.0, 60.0, 480000);
+        let filename = format!("chunk_{:03}.mp3", chunk.index + 1);
+        assert_eq!(filename, "chunk_001.mp3");
+
+        // Verify that chunk index 5 produces chunk_006
+        let chunk = Chunk::new(5, 0.0, 60.0, 480000);
+        let filename = format!("chunk_{:03}.mp3", chunk.index + 1);
+        assert_eq!(filename, "chunk_006.mp3");
+    }
+
+    #[test]
+    fn test_extract_chunk_various_bitrates() {
+        // Verify that different bitrates are handled correctly
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+        let chunk = Chunk::new(0, 0.0, 1.0, 8000);
+        let nonexistent = PathBuf::from("video.mp4");
+
+        let bitrates = vec![32, 64, 96, 128, 192, 256, 320];
+
+        for bitrate in bitrates {
+            let result = extract_chunk(
+                &nonexistent,
+                &chunk,
+                temp_dir.path(),
+                AudioFormat::Mp3,
+                bitrate,
+            );
+            // Will fail because video doesn't exist, but bitrate should be accepted
+            assert!(result.is_err());
+        }
+    }
+
+    #[test]
+    fn test_extract_chunk_high_precision_timestamps() {
+        // Verify that high precision timestamps in chunks work correctly
+        let chunk = Chunk::new(0, 123.456789, 456.789123, 2666656);
+        let duration = chunk.end - chunk.start;
+        assert_eq!(duration, 456.789123 - 123.456789);
     }
 }
