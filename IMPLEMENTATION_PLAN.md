@@ -90,7 +90,8 @@ These tasks establish the basic project structure and must be completed first.
 
 Core user interface that all other components depend on.
 
-### 2.1 Implement AudioFormat enum
+### 2.1 Implement AudioFormat enum ✅
+- **Status:** COMPLETE
 - **Refs:** specs/cli-interface.md, specs/audio-extraction.md
 - **Dependencies:** 1.2
 - **Complexity:** low
@@ -508,3 +509,16 @@ Final refinements for production quality.
 - Added Result<T> type alias for convenience
 - All validation passed (tests, build, clippy with -D warnings)
 - Added #[allow(dead_code)] attributes since types will be used in subsequent tasks
+
+### 2026-01-18: Task 2.1 Complete ✅
+- Implemented AudioFormat enum in src/config.rs with all six variants:
+  - Mp3, M4a, Wav, Flac, Ogg, Webm
+- Implemented all required methods:
+  - `extension()` - returns file extension for each format
+  - `codec()` - returns ffmpeg codec name (libmp3lame, aac, pcm_s16le, flac, libvorbis, libopus)
+  - `default_bitrate()` - returns 64kbps for compressed formats, None for lossless/uncompressed
+- Implemented FromStr for parsing format strings (case-insensitive)
+- Implemented Display trait for string conversion
+- Added comprehensive unit tests (5 tests covering all methods)
+- All validation passed (tests, build, clippy with -D warnings)
+- Added #[allow(dead_code)] attributes for future use in subsequent tasks
