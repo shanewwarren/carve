@@ -32,8 +32,14 @@ pub enum CarveError {
     #[error("Failed to parse ffprobe output: {0}")]
     FfprobeParseError(String),
 
-    #[error("No audio stream found in {0}")]
-    NoAudioStream(PathBuf),
+    #[error("Failed to parse ffprobe output: {0}")]
+    FfprobeParsingFailed(String),
+
+    #[error("No audio stream found")]
+    NoAudioStream,
+
+    #[error("Invalid media file: {0}")]
+    InvalidMediaFile(String),
 
     #[error("Invalid duration metadata: duration must be > 0, got {0}")]
     InvalidDuration(f64),

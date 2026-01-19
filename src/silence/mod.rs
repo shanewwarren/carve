@@ -28,6 +28,7 @@ pub struct SilenceDetector {
     min_duration: f32,
 }
 
+#[allow(dead_code)] // Will be used in Task 8.1 (main pipeline)
 impl SilenceDetector {
     /// Create a new SilenceDetector with the given parameters
     ///
@@ -253,6 +254,7 @@ pub struct SilenceInterval {
     pub end: f64,
 }
 
+#[allow(dead_code)] // Will be used in Task 8.1 (main pipeline)
 impl SilenceInterval {
     /// Create a new SilenceInterval
     ///

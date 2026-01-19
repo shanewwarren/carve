@@ -25,6 +25,7 @@ pub struct MediaInfo {
     pub format_name: String,
 }
 
+#[allow(dead_code)] // Will be used in Task 8.1 (main pipeline)
 impl MediaInfo {
     /// Estimate the duration in seconds for a target file size given a bitrate
     ///
@@ -110,7 +111,7 @@ impl MediaInfo {
         let bit_rate = audio_stream
             .bit_rate
             .as_ref()
-            .and_then(|br| br.parse::<u64>().ok());
+            .and_then(|br: &String| br.parse::<u64>().ok());
 
         // Extract format name
         let format_name = probe_data.format.format_name.clone();
@@ -129,6 +130,7 @@ impl MediaInfo {
 
 /// ffprobe JSON output structure
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)] // Used by from_ffprobe_json
 struct FfprobeOutput {
     format: FfprobeFormat,
     streams: Vec<FfprobeStream>,
@@ -136,6 +138,7 @@ struct FfprobeOutput {
 
 /// Format section of ffprobe output
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)] // Used by from_ffprobe_json
 struct FfprobeFormat {
     #[serde(rename = "format_name")]
     format_name: String,
@@ -144,6 +147,7 @@ struct FfprobeFormat {
 
 /// Stream section of ffprobe output
 #[derive(Debug, Deserialize)]
+#[allow(dead_code)] // Used by from_ffprobe_json
 struct FfprobeStream {
     codec_type: Option<String>,
     codec_name: Option<String>,
@@ -357,11 +361,7 @@ mod tests {
         let path = Path::new("test.mp4");
         let result = MediaInfo::from_ffprobe_json(path, json);
 
-        assert!(result.is_err());
-        match result {
-            Err(CarveError::NoAudioStream) => {}
-            _ => panic!("Expected NoAudioStream error"),
-        }
+        assert!(matches!(result, Err(CarveError::NoAudioStream)));
     }
 
     #[test]

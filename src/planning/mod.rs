@@ -71,6 +71,7 @@ pub struct ChunkPlan {
     pub forced_splits: usize,
 }
 
+#[allow(dead_code)] // Will be used in Task 8.1 (main pipeline)
 impl ChunkPlan {
     /// Creates a new chunk plan with the given parameters.
     ///
@@ -286,7 +287,7 @@ pub fn plan_chunks(
             // Edge case: Very short remaining duration (< 1 second)
             // Merge with previous chunk to avoid tiny fragments
             if remaining_duration < 1.0 && !chunks.is_empty() {
-                let last_chunk = chunks.last_mut().unwrap();
+                let last_chunk: &mut Chunk = chunks.last_mut().unwrap();
 
                 // Extend the last chunk to the end of the file
                 last_chunk.end = total_duration;
