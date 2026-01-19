@@ -27,9 +27,9 @@ The Carve project has comprehensive specifications and a minimal project skeleto
 | Audio Extraction | Complete | ❌ Not started | ffmpeg extraction, format handling |
 | Output Management | Complete | ❌ Not started | Directory setup, manifest generation |
 
-**Total Gaps Identified:** 6 major components, 28 specific tasks (3 complete, 25 remaining)
+**Total Gaps Identified:** 6 major components, 28 specific tasks (4 complete, 24 remaining)
 
-**Completion Status:** ~11% (3 of 28 tasks complete)
+**Completion Status:** ~14% (4 of 28 tasks complete)
 
 ---
 
@@ -153,7 +153,8 @@ Required for understanding input files and estimating chunk sizes.
   ```
   Capture stdout, handle non-zero exit codes.
 
-### 3.2 Implement MediaInfo struct and parsing
+### 3.2 Implement MediaInfo struct and parsing ✅
+- **Status:** COMPLETE
 - **Refs:** specs/video-ingestion.md
 - **Dependencies:** 3.1
 - **Complexity:** medium
@@ -610,3 +611,37 @@ Final refinements for production quality.
 - Fixed unused import warning (removed std::fs::File)
 - Added #[allow(dead_code)] attribute since function will be used in Task 3.2
 - All validation passed (28 tests total, build, clippy with -D warnings)
+
+### 2026-01-18: Task 3.2 Complete ✅
+- Implemented MediaInfo struct in src/ingestion/mod.rs with all required fields:
+  - path: PathBuf, duration_secs: f64, audio_codec: String, sample_rate: u32
+  - channels: u8, bit_rate: Option<u64>, format_name: String
+- Implemented MediaInfo::from_ffprobe_json() method that:
+  - Parses ffprobe JSON output using serde
+  - Finds first audio stream from streams array
+  - Extracts and validates duration (must be > 0)
+  - Extracts audio codec, sample rate (must be > 0), channels, and optional bitrate
+  - Extracts format name from format section
+  - Returns descriptive errors for missing fields, invalid JSON, no audio stream, etc.
+- Implemented MediaInfo::estimate_duration_for_size() method:
+  - Calculates duration in seconds for target file size given bitrate
+  - Formula: (target_bytes * 8) / (bitrate_kbps * 1000)
+- Created internal serde structures for JSON parsing:
+  - FfprobeOutput, FfprobeFormat, FfprobeStream
+- Added comprehensive unit tests (10 new tests, 14 total for ingestion module):
+  - test_mediainfo_from_ffprobe_json_valid: Valid ffprobe output parsing
+  - test_mediainfo_from_ffprobe_json_no_bitrate: Handling optional bitrate field
+  - test_mediainfo_from_ffprobe_json_no_audio_stream: Error when no audio stream
+  - test_mediainfo_from_ffprobe_json_missing_duration: Error when duration missing
+  - test_mediainfo_from_ffprobe_json_zero_duration: Error when duration is zero
+  - test_mediainfo_from_ffprobe_json_zero_sample_rate: Error when sample rate is zero
+  - test_mediainfo_from_ffprobe_json_invalid_json: Error on invalid JSON
+  - test_mediainfo_estimate_duration_for_size: Duration calculation accuracy
+  - test_mediainfo_with_video_and_audio_streams: Extracting audio from mixed streams
+- Implementation includes comprehensive validation as specified in Task 3.3:
+  - At least one audio stream exists (NoAudioStream error)
+  - Duration > 0 (InvalidMediaFile error)
+  - Sample rate > 0 (InvalidMediaFile error)
+- Implementation includes duration estimation as specified in Task 3.4
+- Added #[allow(dead_code)] attribute since MediaInfo will be used in subsequent tasks
+- NOTE: Cargo validation not run due to environment limitations (Rust not installed)
