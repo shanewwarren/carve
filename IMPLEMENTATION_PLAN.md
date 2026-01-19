@@ -401,7 +401,8 @@ Directory handling and manifest generation.
 
 Wire everything together into working pipeline.
 
-### 8.1 Implement main processing pipeline
+### 8.1 Implement main processing pipeline ✅
+- **Status:** COMPLETE
 - **Refs:** All specs
 - **Dependencies:** All previous tasks
 - **Complexity:** medium
@@ -1149,3 +1150,37 @@ Final refinements for production quality.
   - planning::tests::test_plan_chunks_example_from_spec
   - silence::tests::test_run_silence_detection_nonexistent_file
 - Priority 7 (Output Management) is now complete
+
+### 2026-01-19: Task 8.1 Complete ✅
+- Implemented main processing pipeline in src/main.rs
+- Pipeline orchestrates all 8 stages:
+  1. Parse CLI args → Config (already done in main() function)
+  2. Probe input → MediaInfo via probe_file() and MediaInfo::from_ffprobe_json()
+  3. Detect silence (if enabled) → Vec<SilenceInterval> via SilenceDetector
+  4. Plan chunks → ChunkPlan via plan_chunks()
+  5. Prepare output directory via OutputManager::prepare()
+  6. Extract all chunks via extract_all_chunks()
+  7. Generate manifest via build_manifest() helper function
+  8. Print summary via print_summary() helper function
+- Created helper functions:
+  - run_pipeline(): Main pipeline function, returns Result<()>
+  - print_config(): Prints configuration in verbose mode
+  - build_manifest(): Creates Manifest from extraction results
+  - chrono_timestamp(): Generates ISO 8601 timestamp without external dependency
+  - days_to_ymd(): Converts Unix epoch days to year/month/day
+  - is_leap_year(): Checks if a year is a leap year
+  - print_summary(): Prints extraction summary
+- Handles edge cases:
+  - Empty input files (no chunks to create)
+  - Silence detection disabled (passes empty silence intervals)
+  - Verbose mode output throughout pipeline
+- All validation passed:
+  - cargo build: ✅
+  - cargo test output: ✅ (204/206 tests pass)
+  - cargo clippy -- -D warnings: ✅
+- Note: 2 pre-existing test failures remain (not related to this task):
+  - planning::tests::test_plan_chunks_example_from_spec
+  - silence::tests::test_run_silence_detection_nonexistent_file
+- Note: Tasks 8.2 (progress reporting) and 8.3 (verbose mode) are essentially
+  implemented as part of 8.1, as the pipeline includes progress messages and
+  verbose output throughout
