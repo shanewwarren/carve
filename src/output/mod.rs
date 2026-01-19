@@ -374,6 +374,47 @@ impl OutputManager {
     pub fn output_dir(&self) -> &PathBuf {
         &self.output_dir
     }
+
+    /// Writes the manifest to the output directory as `manifest.json`.
+    ///
+    /// This method serializes the manifest to pretty-printed JSON and writes it
+    /// to the manifest path within the output directory.
+    ///
+    /// # Arguments
+    ///
+    /// * `manifest` - The manifest to write
+    ///
+    /// # Errors
+    ///
+    /// Returns `CarveError::JsonError` if JSON serialization fails.
+    /// Returns `CarveError::Io` if writing the file fails.
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// use carve::output::{OutputManager, Manifest, ManifestInput, ManifestConfig, ManifestSummary};
+    /// use std::path::PathBuf;
+    ///
+    /// let manager = OutputManager::new(PathBuf::from("./output"));
+    /// manager.prepare()?;
+    ///
+    /// let manifest = Manifest::with_current_version(
+    ///     "2026-01-19T10:00:00Z".to_string(),
+    ///     ManifestInput::new("/input.mp4".to_string(), 3600.0, "mp4".to_string()),
+    ///     ManifestConfig::new(25, "mp3".to_string(), Some(64), true),
+    ///     vec![],
+    ///     ManifestSummary::new(0, 0, 0, 0, 0, 0),
+    /// );
+    ///
+    /// manager.write_manifest(&manifest)?;
+    /// // Creates ./output/manifest.json with pretty-printed JSON
+    /// ```
+    pub fn write_manifest(&self, manifest: &Manifest) -> Result<()> {
+        let path = self.manifest_path();
+        let json = serde_json::to_string_pretty(manifest)?;
+        std::fs::write(path, json)?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -992,5 +1033,359 @@ mod tests {
         assert!(json.contains("\"config\""));
         assert!(json.contains("\"chunks\""));
         assert!(json.contains("\"summary\""));
+    }
+
+    // ============================================
+    // OutputManager::write_manifest tests
+    // ============================================
+
+    #[test]
+    fn test_write_manifest_creates_file() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_path = temp_dir.path().join("manifest_test");
+
+        let manager = OutputManager::new(output_path.clone());
+        manager.prepare().unwrap();
+
+        let input = ManifestInput::new("/test/video.mp4".to_string(), 1000.0, "mp4".to_string());
+        let config = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
+        let chunks = vec![];
+        let summary = ManifestSummary::new(0, 0, 0, 0, 0, 0);
+        let manifest = Manifest::with_current_version(
+            "2026-01-19T10:00:00Z".to_string(),
+            input,
+            config,
+            chunks,
+            summary,
+        );
+
+        let result = manager.write_manifest(&manifest);
+        assert!(result.is_ok());
+
+        // Verify file was created
+        let manifest_path = output_path.join("manifest.json");
+        assert!(manifest_path.exists());
+        assert!(manifest_path.is_file());
+    }
+
+    #[test]
+    fn test_write_manifest_content_is_valid_json() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_path = temp_dir.path().join("json_content_test");
+
+        let manager = OutputManager::new(output_path.clone());
+        manager.prepare().unwrap();
+
+        let input = ManifestInput::new("/path/to/input.mov".to_string(), 3600.5, "mov".to_string());
+        let config = ManifestConfig::new(20, "m4a".to_string(), Some(128), false);
+        let chunks = vec![
+            ManifestChunk::new(
+                0,
+                "chunk_001.m4a".to_string(),
+                0.0,
+                900.0,
+                7200000,
+                "forced".to_string(),
+            ),
+        ];
+        let summary = ManifestSummary::new(1, 7200000, 0, 1, 7200000, 7200000);
+        let manifest = Manifest::with_current_version(
+            "2026-01-19T12:00:00Z".to_string(),
+            input,
+            config,
+            chunks,
+            summary,
+        );
+
+        manager.write_manifest(&manifest).unwrap();
+
+        // Read the file and verify it's valid JSON
+        let manifest_path = output_path.join("manifest.json");
+        let content = std::fs::read_to_string(&manifest_path).unwrap();
+        let parsed: Manifest = serde_json::from_str(&content).unwrap();
+
+        assert_eq!(parsed.version, "1.0");
+        assert_eq!(parsed.input.path, "/path/to/input.mov");
+        assert_eq!(parsed.config.max_size_mb, 20);
+        assert_eq!(parsed.chunks.len(), 1);
+        assert_eq!(parsed.summary.total_chunks, 1);
+    }
+
+    #[test]
+    fn test_write_manifest_pretty_printed() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_path = temp_dir.path().join("pretty_print_test");
+
+        let manager = OutputManager::new(output_path.clone());
+        manager.prepare().unwrap();
+
+        let input = ManifestInput::new("/test.mp4".to_string(), 100.0, "mp4".to_string());
+        let config = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
+        let chunks = vec![];
+        let summary = ManifestSummary::new(0, 0, 0, 0, 0, 0);
+        let manifest = Manifest::with_current_version(
+            "2026-01-19T00:00:00Z".to_string(),
+            input,
+            config,
+            chunks,
+            summary,
+        );
+
+        manager.write_manifest(&manifest).unwrap();
+
+        // Verify the file is pretty-printed (contains newlines and indentation)
+        let manifest_path = output_path.join("manifest.json");
+        let content = std::fs::read_to_string(&manifest_path).unwrap();
+
+        // Pretty-printed JSON has multiple lines
+        assert!(content.contains('\n'));
+        // Pretty-printed JSON has indentation (spaces at start of lines)
+        assert!(content.contains("  \"version\""));
+    }
+
+    #[test]
+    fn test_write_manifest_full_example() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_path = temp_dir.path().join("full_example_test");
+
+        let manager = OutputManager::new(output_path.clone());
+        manager.prepare().unwrap();
+
+        // Create a manifest matching the spec example
+        let input = ManifestInput::new(
+            "/path/to/video.mp4".to_string(),
+            3600.5,
+            "mp4".to_string(),
+        );
+        let config = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
+        let chunks = vec![
+            ManifestChunk::new(
+                0,
+                "chunk_001.mp3".to_string(),
+                0.0,
+                890.5,
+                7124000,
+                "silence".to_string(),
+            ),
+            ManifestChunk::new(
+                1,
+                "chunk_002.mp3".to_string(),
+                890.5,
+                1785.2,
+                7157600,
+                "silence".to_string(),
+            ),
+        ];
+        let summary = ManifestSummary::new(4, 28500000, 3, 0, 7200000, 7050000);
+        let manifest = Manifest::with_current_version(
+            "2026-01-18T10:30:00Z".to_string(),
+            input,
+            config,
+            chunks,
+            summary,
+        );
+
+        manager.write_manifest(&manifest).unwrap();
+
+        // Read back and verify
+        let manifest_path = output_path.join("manifest.json");
+        let content = std::fs::read_to_string(&manifest_path).unwrap();
+        let parsed: Manifest = serde_json::from_str(&content).unwrap();
+
+        // Verify all fields
+        assert_eq!(parsed.version, "1.0");
+        assert_eq!(parsed.created_at, "2026-01-18T10:30:00Z");
+        assert_eq!(parsed.input.path, "/path/to/video.mp4");
+        assert_eq!(parsed.input.duration_secs, 3600.5);
+        assert_eq!(parsed.input.format, "mp4");
+        assert_eq!(parsed.config.max_size_mb, 25);
+        assert_eq!(parsed.config.format, "mp3");
+        assert_eq!(parsed.config.bitrate_kbps, Some(64));
+        assert!(parsed.config.silence_detection);
+        assert_eq!(parsed.chunks.len(), 2);
+        assert_eq!(parsed.chunks[0].index, 0);
+        assert_eq!(parsed.chunks[0].filename, "chunk_001.mp3");
+        assert_eq!(parsed.chunks[0].start_secs, 0.0);
+        assert_eq!(parsed.chunks[0].end_secs, 890.5);
+        assert_eq!(parsed.chunks[0].split_type, "silence");
+        assert_eq!(parsed.chunks[1].index, 1);
+        assert_eq!(parsed.summary.total_chunks, 4);
+        assert_eq!(parsed.summary.total_size_bytes, 28500000);
+        assert_eq!(parsed.summary.silence_splits, 3);
+        assert_eq!(parsed.summary.forced_splits, 0);
+    }
+
+    #[test]
+    fn test_write_manifest_overwrites_existing() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_path = temp_dir.path().join("overwrite_test");
+
+        let manager = OutputManager::new(output_path.clone());
+        manager.prepare().unwrap();
+
+        // Write first manifest
+        let input1 = ManifestInput::new("/first.mp4".to_string(), 100.0, "mp4".to_string());
+        let config1 = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
+        let manifest1 = Manifest::with_current_version(
+            "2026-01-19T00:00:00Z".to_string(),
+            input1,
+            config1,
+            vec![],
+            ManifestSummary::new(0, 0, 0, 0, 0, 0),
+        );
+        manager.write_manifest(&manifest1).unwrap();
+
+        // Write second manifest (should overwrite)
+        let input2 = ManifestInput::new("/second.mp4".to_string(), 200.0, "mp4".to_string());
+        let config2 = ManifestConfig::new(30, "m4a".to_string(), Some(128), false);
+        let manifest2 = Manifest::with_current_version(
+            "2026-01-19T12:00:00Z".to_string(),
+            input2,
+            config2,
+            vec![],
+            ManifestSummary::new(0, 0, 0, 0, 0, 0),
+        );
+        manager.write_manifest(&manifest2).unwrap();
+
+        // Verify second manifest was written
+        let manifest_path = output_path.join("manifest.json");
+        let content = std::fs::read_to_string(&manifest_path).unwrap();
+        let parsed: Manifest = serde_json::from_str(&content).unwrap();
+
+        assert_eq!(parsed.input.path, "/second.mp4");
+        assert_eq!(parsed.config.max_size_mb, 30);
+        assert_eq!(parsed.config.format, "m4a");
+    }
+
+    #[test]
+    fn test_write_manifest_error_nonexistent_directory() {
+        let manager = OutputManager::new(PathBuf::from("/nonexistent/path/that/doesnt/exist"));
+
+        let input = ManifestInput::new("/test.mp4".to_string(), 100.0, "mp4".to_string());
+        let config = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
+        let manifest = Manifest::with_current_version(
+            "2026-01-19T00:00:00Z".to_string(),
+            input,
+            config,
+            vec![],
+            ManifestSummary::new(0, 0, 0, 0, 0, 0),
+        );
+
+        let result = manager.write_manifest(&manifest);
+        assert!(result.is_err());
+
+        // Should be an IO error
+        if let Err(CarveError::Io(_)) = result {
+            // Expected
+        } else {
+            panic!("Expected Io error, got {:?}", result);
+        }
+    }
+
+    #[test]
+    fn test_write_manifest_with_empty_chunks() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_path = temp_dir.path().join("empty_chunks_test");
+
+        let manager = OutputManager::new(output_path.clone());
+        manager.prepare().unwrap();
+
+        let input = ManifestInput::new("/small.mp4".to_string(), 10.0, "mp4".to_string());
+        let config = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
+        let chunks: Vec<ManifestChunk> = vec![];
+        let summary = ManifestSummary::new(0, 0, 0, 0, 0, 0);
+        let manifest = Manifest::with_current_version(
+            "2026-01-19T00:00:00Z".to_string(),
+            input,
+            config,
+            chunks,
+            summary,
+        );
+
+        manager.write_manifest(&manifest).unwrap();
+
+        let manifest_path = output_path.join("manifest.json");
+        let content = std::fs::read_to_string(&manifest_path).unwrap();
+        let parsed: Manifest = serde_json::from_str(&content).unwrap();
+
+        assert!(parsed.chunks.is_empty());
+        assert_eq!(parsed.summary.total_chunks, 0);
+    }
+
+    #[test]
+    fn test_write_manifest_with_many_chunks() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_path = temp_dir.path().join("many_chunks_test");
+
+        let manager = OutputManager::new(output_path.clone());
+        manager.prepare().unwrap();
+
+        // Create 100 chunks
+        let chunks: Vec<ManifestChunk> = (0..100)
+            .map(|i| {
+                ManifestChunk::new(
+                    i,
+                    format!("chunk_{:03}.mp3", i + 1),
+                    i as f64 * 100.0,
+                    (i + 1) as f64 * 100.0,
+                    7000000,
+                    if i % 2 == 0 { "silence" } else { "forced" }.to_string(),
+                )
+            })
+            .collect();
+
+        let input = ManifestInput::new("/long.mp4".to_string(), 10000.0, "mp4".to_string());
+        let config = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
+        let summary = ManifestSummary::new(100, 700000000, 50, 50, 7000000, 7000000);
+        let manifest = Manifest::with_current_version(
+            "2026-01-19T00:00:00Z".to_string(),
+            input,
+            config,
+            chunks,
+            summary,
+        );
+
+        manager.write_manifest(&manifest).unwrap();
+
+        let manifest_path = output_path.join("manifest.json");
+        let content = std::fs::read_to_string(&manifest_path).unwrap();
+        let parsed: Manifest = serde_json::from_str(&content).unwrap();
+
+        assert_eq!(parsed.chunks.len(), 100);
+        assert_eq!(parsed.summary.total_chunks, 100);
+        assert_eq!(parsed.chunks[0].filename, "chunk_001.mp3");
+        assert_eq!(parsed.chunks[99].filename, "chunk_100.mp3");
+    }
+
+    #[test]
+    fn test_write_manifest_with_no_bitrate() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_path = temp_dir.path().join("no_bitrate_test");
+
+        let manager = OutputManager::new(output_path.clone());
+        manager.prepare().unwrap();
+
+        let input = ManifestInput::new("/audio.wav".to_string(), 100.0, "wav".to_string());
+        let config = ManifestConfig::new(50, "wav".to_string(), None, false); // No bitrate for WAV
+        let summary = ManifestSummary::new(1, 10000000, 0, 0, 10000000, 10000000);
+        let manifest = Manifest::with_current_version(
+            "2026-01-19T00:00:00Z".to_string(),
+            input,
+            config,
+            vec![],
+            summary,
+        );
+
+        manager.write_manifest(&manifest).unwrap();
+
+        let manifest_path = output_path.join("manifest.json");
+        let content = std::fs::read_to_string(&manifest_path).unwrap();
+        let parsed: Manifest = serde_json::from_str(&content).unwrap();
+
+        assert_eq!(parsed.config.format, "wav");
+        assert_eq!(parsed.config.bitrate_kbps, None);
+
+        // Verify JSON has null for bitrate
+        assert!(content.contains("\"bitrate_kbps\": null"));
     }
 }

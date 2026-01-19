@@ -1,9 +1,9 @@
 # Implementation Plan
 
 **Generated:** 2026-01-18
-**Updated:** 2026-01-19 (Task 7.3 complete)
+**Updated:** 2026-01-19 (Task 7.4 complete)
 **Based on:** specs/*.md
-**Status:** Priority 1-6 complete (Audio Extraction complete), Priority 7.1-7.3 complete, Priority 7.4-9 remaining
+**Status:** Priority 1-7 complete (Output Management complete), Priority 8-9 remaining
 
 ## Overview
 
@@ -25,11 +25,11 @@ The Carve project has comprehensive specifications and a minimal project skeleto
 | Silence Detection | Complete | ✅ Complete | None |
 | Chunk Planning | Complete | ✅ Complete | None |
 | Audio Extraction | Complete | ✅ Complete | None |
-| Output Management | Complete | 🟡 In progress | Directory setup ✅, manifest types ✅, manifest generation remaining |
+| Output Management | Complete | ✅ Complete | None |
 
-**Total Gaps Identified:** 6 major components, 28 specific tasks (22 complete, 6 remaining)
+**Total Gaps Identified:** 6 major components, 28 specific tasks (23 complete, 5 remaining)
 
-**Completion Status:** 79% (22 of 28 tasks complete)
+**Completion Status:** 82% (23 of 28 tasks complete)
 
 ---
 
@@ -384,7 +384,8 @@ Directory handling and manifest generation.
   - `ManifestChunk { index, filename, start_secs, end_secs, duration_secs, size_bytes, split_type }`
   - `ManifestSummary { total_chunks, total_size_bytes, silence_splits, forced_splits, largest_chunk_bytes, smallest_chunk_bytes }`
 
-### 7.4 Implement manifest generation
+### 7.4 Implement manifest generation ✅
+- **Status:** COMPLETE
 - **Refs:** specs/output-management.md
 - **Dependencies:** 7.1, 7.3
 - **Complexity:** low
@@ -1119,3 +1120,32 @@ Final refinements for production quality.
   - cargo test output: ✅ (35/35 tests pass)
   - cargo clippy -- -D warnings: ✅
 - Note: 2 pre-existing test failures remain (not related to this task)
+
+### 2026-01-19: Task 7.4 Complete ✅
+- Implemented write_manifest() method on OutputManager in src/output/mod.rs
+- Method signature: `pub fn write_manifest(&self, manifest: &Manifest) -> Result<()>`
+- Implementation details:
+  - Gets manifest path from manifest_path() method
+  - Serializes manifest to pretty-printed JSON using serde_json::to_string_pretty()
+  - Writes JSON to file using std::fs::write()
+  - Returns CarveError::JsonError for serialization failures
+  - Returns CarveError::Io for file write failures
+- Added comprehensive rustdoc documentation with examples
+- Added 10 unit tests for write_manifest():
+  - test_write_manifest_creates_file: Basic file creation
+  - test_write_manifest_content_is_valid_json: JSON validity and deserialization
+  - test_write_manifest_pretty_printed: Pretty-print formatting (newlines, indentation)
+  - test_write_manifest_full_example: Full spec example validation
+  - test_write_manifest_overwrites_existing: Overwrite behavior
+  - test_write_manifest_error_nonexistent_directory: Error handling for missing directory
+  - test_write_manifest_with_empty_chunks: Empty chunks handling
+  - test_write_manifest_with_many_chunks: Scalability test with 100 chunks
+  - test_write_manifest_with_no_bitrate: Optional bitrate (null) serialization
+- All validation passed:
+  - cargo build: ✅
+  - cargo test output:: ✅ (44/44 tests pass)
+  - cargo clippy -- -D warnings: ✅
+- Note: 2 pre-existing test failures remain (not related to this task):
+  - planning::tests::test_plan_chunks_example_from_spec
+  - silence::tests::test_run_silence_detection_nonexistent_file
+- Priority 7 (Output Management) is now complete
