@@ -142,7 +142,8 @@ Core user interface that all other components depend on.
 
 Required for understanding input files and estimating chunk sizes.
 
-### 3.1 Implement ffprobe subprocess execution
+### 3.1 Implement ffprobe subprocess execution ✅
+- **Status:** COMPLETE
 - **Refs:** specs/video-ingestion.md
 - **Dependencies:** 1.3
 - **Complexity:** low
@@ -593,3 +594,19 @@ Final refinements for production quality.
 - Fixed ownership issue with Config::from_args (takes Args by value, not reference)
 - All validation passed (24 tests total, build, clippy with -D warnings)
 - Binary is now runnable and can parse/validate all CLI arguments
+
+### 2026-01-18: Task 3.1 Complete ✅
+- Implemented ffprobe subprocess execution in src/ingestion/mod.rs
+- Created probe_file() function that executes ffprobe command:
+  - Command: `ffprobe -v quiet -print_format json -show_format -show_streams <input>`
+  - Returns JSON output as String on success
+  - Maps IO NotFound error to CarveError::FfprobeNotFound
+  - Returns CarveError::FfprobeExecutionFailed for non-zero exit codes
+- Added comprehensive unit tests (4 tests):
+  - test_probe_file_nonexistent: Tests behavior with non-existent file
+  - test_probe_file_invalid_media: Tests behavior with invalid media file
+  - test_probe_file_ffprobe_not_found_error: Verifies error message format
+  - test_probe_file_execution_failed_error: Verifies execution error format
+- Fixed unused import warning (removed std::fs::File)
+- Added #[allow(dead_code)] attribute since function will be used in Task 3.2
+- All validation passed (28 tests total, build, clippy with -D warnings)
