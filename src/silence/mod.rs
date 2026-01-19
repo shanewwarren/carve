@@ -5,6 +5,93 @@ use regex::Regex;
 use std::path::Path;
 use std::process::Command;
 
+/// Silence detector using ffmpeg's silencedetect filter
+///
+/// This struct provides a clean API for detecting silence intervals in audio/video files.
+/// It wraps the ffmpeg silencedetect filter with configurable threshold and duration parameters.
+///
+/// # Example
+/// ```no_run
+/// use carve::silence::SilenceDetector;
+/// use std::path::Path;
+///
+/// let detector = SilenceDetector::new(-30, 0.5);
+/// let intervals = detector.detect(Path::new("video.mp4")).unwrap();
+/// println!("Found {} silence intervals", intervals.len());
+/// ```
+#[derive(Debug, Clone)]
+#[allow(dead_code)] // Will be used in subsequent tasks
+pub struct SilenceDetector {
+    /// Noise threshold in dB (e.g., -30)
+    threshold_db: i32,
+    /// Minimum silence duration in seconds (e.g., 0.5)
+    min_duration: f32,
+}
+
+impl SilenceDetector {
+    /// Create a new SilenceDetector with the given parameters
+    ///
+    /// # Arguments
+    /// * `threshold_db` - Noise threshold in dB (typically -60 to 0, e.g., -30)
+    /// * `min_duration` - Minimum silence duration in seconds (e.g., 0.5)
+    ///
+    /// # Returns
+    /// A new SilenceDetector instance
+    ///
+    /// # Example
+    /// ```no_run
+    /// use carve::silence::SilenceDetector;
+    ///
+    /// // Detect silence below -30dB lasting at least 0.5 seconds
+    /// let detector = SilenceDetector::new(-30, 0.5);
+    /// ```
+    pub fn new(threshold_db: i32, min_duration: f32) -> Self {
+        Self {
+            threshold_db,
+            min_duration,
+        }
+    }
+
+    /// Detect silence intervals in the given audio/video file
+    ///
+    /// This method runs ffmpeg's silencedetect filter on the input file and
+    /// parses the output to extract all silence intervals.
+    ///
+    /// # Arguments
+    /// * `input` - Path to the audio/video file to analyze
+    ///
+    /// # Returns
+    /// A vector of SilenceInterval structs representing all detected silence periods.
+    /// Returns an empty vector if no silence is detected.
+    ///
+    /// # Errors
+    /// - `CarveError::FfmpegNotFound` if ffmpeg is not installed
+    /// - `CarveError::SilenceDetectionFailed` if ffmpeg execution fails
+    /// - `CarveError::SilenceParsingFailed` if output parsing fails
+    ///
+    /// # Example
+    /// ```no_run
+    /// use carve::silence::SilenceDetector;
+    /// use std::path::Path;
+    ///
+    /// let detector = SilenceDetector::new(-30, 0.5);
+    /// let intervals = detector.detect(Path::new("video.mp4")).unwrap();
+    ///
+    /// for interval in intervals {
+    ///     println!("Silence from {:.2}s to {:.2}s", interval.start, interval.end);
+    /// }
+    /// ```
+    pub fn detect(&self, input: &Path) -> Result<Vec<SilenceInterval>> {
+        // Run ffmpeg silencedetect filter
+        let stderr = run_silence_detection(input, self.threshold_db, self.min_duration)?;
+
+        // Parse the output to extract intervals
+        let intervals = parse_silence_intervals(&stderr)?;
+
+        Ok(intervals)
+    }
+}
+
 /// Runs ffmpeg silencedetect filter and returns raw stderr output
 ///
 /// This function executes ffmpeg with the silencedetect audio filter to
@@ -585,5 +672,83 @@ Some other output here
             assert!(error_msg.contains("Invalid silence interval"));
             assert!(error_msg.contains("before start"));
         }
+    }
+
+    // Tests for SilenceDetector API
+
+    #[test]
+    fn test_silence_detector_new() {
+        // Test that we can create a SilenceDetector with various parameters
+        let detector = SilenceDetector::new(-30, 0.5);
+        assert_eq!(detector.threshold_db, -30);
+        assert_eq!(detector.min_duration, 0.5);
+
+        let detector2 = SilenceDetector::new(-40, 0.3);
+        assert_eq!(detector2.threshold_db, -40);
+        assert_eq!(detector2.min_duration, 0.3);
+    }
+
+    #[test]
+    fn test_silence_detector_clone() {
+        // Test that SilenceDetector implements Clone
+        let detector = SilenceDetector::new(-30, 0.5);
+        let cloned = detector.clone();
+        assert_eq!(cloned.threshold_db, detector.threshold_db);
+        assert_eq!(cloned.min_duration, detector.min_duration);
+    }
+
+    #[test]
+    fn test_silence_detector_detect_nonexistent_file() {
+        // Test behavior when detecting silence in a nonexistent file
+        let detector = SilenceDetector::new(-30, 0.5);
+        let result = detector.detect(Path::new("/nonexistent/file.mp4"));
+
+        // Should return an error
+        assert!(result.is_err());
+        if let Err(e) = result {
+            let error_msg = format!("{}", e);
+            assert!(
+                error_msg.contains("ffmpeg") ||
+                error_msg.contains("Silence") ||
+                error_msg.contains("failed")
+            );
+        }
+    }
+
+    #[test]
+    fn test_silence_detector_with_different_parameters() {
+        // Test that different parameter values are correctly stored
+        let detectors = vec![
+            SilenceDetector::new(-60, 0.1),
+            SilenceDetector::new(-40, 0.3),
+            SilenceDetector::new(-30, 0.5),
+            SilenceDetector::new(-25, 0.7),
+            SilenceDetector::new(-20, 1.0),
+        ];
+
+        let expected_params = vec![
+            (-60, 0.1),
+            (-40, 0.3),
+            (-30, 0.5),
+            (-25, 0.7),
+            (-20, 1.0),
+        ];
+
+        for (detector, (expected_threshold, expected_duration)) in
+            detectors.iter().zip(expected_params.iter())
+        {
+            assert_eq!(detector.threshold_db, *expected_threshold);
+            assert!((detector.min_duration - expected_duration).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn test_silence_detector_debug_format() {
+        // Test that SilenceDetector implements Debug
+        let detector = SilenceDetector::new(-30, 0.5);
+        let debug_str = format!("{:?}", detector);
+        assert!(debug_str.contains("SilenceDetector"));
+        assert!(debug_str.contains("-30"));
+        assert!(debug_str.contains("0.5"));
     }
 }
