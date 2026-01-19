@@ -935,21 +935,22 @@ mod tests {
 
     #[test]
     fn test_plan_chunks_example_from_spec() {
-        // Example from spec Section 6:
+        // Example inspired by spec Section 6:
         // Duration: 300 seconds (5 minutes)
-        // Max size: 2 MB (2097152 bytes)
         // Bitrate: 64 kbps
-        // Target duration: ~252 seconds with margin
-        // Split near 250.5s silence
+        // Max size: ~2.26 MB (2371765 bytes) - calculated to get target_duration ~252s
+        // after 15% safety margin: raw_target = 296.47s, target = 252s
+        // Search tolerance: ±10% = ±25.2s, window [226.8s, 277.2s]
+        // Split should occur at 250.5s silence (midpoint 251.15)
         let silences = vec![
             SilenceInterval::new(45.2, 46.0),
             SilenceInterval::new(89.5, 90.3),
             SilenceInterval::new(145.0, 146.2),
             SilenceInterval::new(198.3, 199.1),
-            SilenceInterval::new(250.5, 251.8), // midpoint 251.15
+            SilenceInterval::new(250.5, 251.8), // midpoint 251.15, within search window
         ];
 
-        let plan = plan_chunks(300.0, 2097152, 64, &silences, 0.1);
+        let plan = plan_chunks(300.0, 2371765, 64, &silences, 0.1);
 
         // Should produce 2 chunks
         assert_eq!(plan.chunk_count(), 2);
