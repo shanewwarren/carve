@@ -19,3 +19,7 @@ thiserror = "1"
 
 # Silence detection output parsing
 regex = "1"
+
+[dev-dependencies]
+# Temporary directory/file testing utilities
+tempfile = "3"

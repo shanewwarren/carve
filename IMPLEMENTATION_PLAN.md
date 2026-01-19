@@ -27,9 +27,9 @@ The Carve project has comprehensive specifications and a minimal project skeleto
 | Audio Extraction | Complete | ❌ Not started | ffmpeg extraction, format handling |
 | Output Management | Complete | ❌ Not started | Directory setup, manifest generation |
 
-**Total Gaps Identified:** 6 major components, 28 specific tasks (2 complete, 26 remaining)
+**Total Gaps Identified:** 6 major components, 28 specific tasks (3 complete, 25 remaining)
 
-**Completion Status:** ~7% (2 of 28 tasks complete)
+**Completion Status:** ~11% (3 of 28 tasks complete)
 
 ---
 
@@ -117,7 +117,8 @@ Core user interface that all other components depend on.
   - `--no-silence-detection: bool`
   - `--verbose/-v: bool`
 
-### 2.3 Implement Config validation
+### 2.3 Implement Config validation ✅
+- **Status:** COMPLETE
 - **Refs:** specs/cli-interface.md (Validation section)
 - **Dependencies:** 2.2
 - **Complexity:** low
@@ -545,3 +546,35 @@ Final refinements for production quality.
   - test_args_all_valid_formats: Test all valid format values
 - Fixed issue with negative number parsing (added allow_negative_numbers attribute)
 - All validation passed (11 tests, build, clippy with -D warnings)
+
+### 2026-01-18: Task 2.3 Complete ✅
+- Implemented Config struct in src/config.rs with all required fields:
+  - Input/output paths, max_chunk_bytes, format, bitrate, silence detection settings
+- Implemented Config::from_args() validation method with comprehensive checks:
+  - Input file existence validation
+  - max_size range validation (1-500 MB)
+  - silence_threshold range validation (-60 to 0 dB)
+  - silence_duration range validation (0.1-5.0 seconds)
+  - Format string parsing to AudioFormat enum
+  - Bitrate resolution (uses provided value or format default)
+  - Output directory path resolution (default: input filename without extension)
+  - Proper MB to bytes conversion
+- Added tempfile dependency to dev-dependencies for testing
+- Added comprehensive unit tests (14 new tests covering all validation scenarios):
+  - test_config_from_args_valid: Valid configuration with defaults
+  - test_config_custom_output: Custom output directory
+  - test_config_custom_bitrate: Custom bitrate override
+  - test_config_no_silence_detection: Silence detection disabled
+  - test_config_all_formats: All 6 audio formats
+  - test_config_input_not_found: Missing input file error
+  - test_config_invalid_max_size_too_small: Max size < 1 MB
+  - test_config_invalid_max_size_too_large: Max size > 500 MB
+  - test_config_invalid_silence_threshold_too_low: Threshold < -60 dB
+  - test_config_invalid_silence_threshold_too_high: Threshold > 0 dB
+  - test_config_invalid_silence_duration_too_short: Duration < 0.1s
+  - test_config_invalid_silence_duration_too_long: Duration > 5.0s
+  - test_config_invalid_format: Invalid format string
+  - Plus 1 helper function for test file creation
+- Fixed FromStr trait implementation to use std::result::Result to avoid conflict with custom Result type
+- Added #[allow(dead_code)] attributes for future use
+- All validation passed (24 tests total, build, clippy with -D warnings)

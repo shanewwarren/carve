@@ -1,6 +1,9 @@
 // Validated configuration
 
+use crate::cli::Args;
+use crate::error::{CarveError, Result};
 use std::fmt;
+use std::path::PathBuf;
 use std::str::FromStr;
 
 /// Audio output format options
@@ -60,7 +63,7 @@ impl AudioFormat {
 impl FromStr for AudioFormat {
     type Err = String;
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
             "mp3" => Ok(AudioFormat::Mp3),
             "m4a" => Ok(AudioFormat::M4a),
@@ -79,9 +82,410 @@ impl fmt::Display for AudioFormat {
     }
 }
 
+/// Validated configuration for Carve processing
+#[derive(Debug, Clone)]
+#[allow(dead_code)] // Will be used in subsequent tasks
+pub struct Config {
+    /// Input video/audio file path
+    pub input: PathBuf,
+    /// Output directory path
+    pub output: PathBuf,
+    /// Maximum chunk size in bytes
+    pub max_chunk_bytes: u64,
+    /// Audio output format
+    pub format: AudioFormat,
+    /// Audio bitrate in kbps
+    pub bitrate_kbps: u32,
+    /// Silence detection threshold in dB
+    pub silence_threshold_db: i32,
+    /// Minimum silence duration in seconds
+    pub silence_duration_secs: f32,
+    /// Whether to use silence detection
+    pub use_silence_detection: bool,
+    /// Verbose output mode
+    pub verbose: bool,
+}
+
+impl Config {
+    /// Create and validate a Config from CLI Args
+    #[allow(dead_code)] // Will be used in subsequent tasks
+    pub fn from_args(args: Args) -> Result<Self> {
+        // Validate input file exists
+        if !args.input.exists() {
+            return Err(CarveError::InputFileNotFound(args.input));
+        }
+
+        // Validate max_size (1-500 MB)
+        if args.max_size < 1 || args.max_size > 500 {
+            return Err(CarveError::InvalidMaxSize(args.max_size));
+        }
+
+        // Validate silence_threshold (-60 to 0 dB)
+        if args.silence_threshold < -60 || args.silence_threshold > 0 {
+            return Err(CarveError::InvalidSilenceThreshold(args.silence_threshold));
+        }
+
+        // Validate silence_duration (0.1-5.0 seconds)
+        if args.silence_duration < 0.1 || args.silence_duration > 5.0 {
+            return Err(CarveError::InvalidSilenceDuration(args.silence_duration));
+        }
+
+        // Parse format string to AudioFormat enum
+        let format = args.format.parse::<AudioFormat>()
+            .map_err(|_| CarveError::UnsupportedFormat)?;
+
+        // Determine bitrate: use provided or format default
+        let bitrate_kbps = args.bitrate.unwrap_or_else(|| {
+            format.default_bitrate().unwrap_or(128)
+        });
+
+        // Resolve output directory path
+        // Default: input filename without extension
+        let output = if let Some(output_path) = args.output {
+            output_path
+        } else {
+            // Get input file name without extension
+            let input_stem = args.input
+                .file_stem()
+                .ok_or_else(|| CarveError::InputFileNotFound(args.input.clone()))?;
+
+            // If input has a parent directory, use it; otherwise use current directory
+            let parent = args.input.parent().unwrap_or_else(|| std::path::Path::new("."));
+            parent.join(input_stem)
+        };
+
+        // Convert max_size from MB to bytes
+        let max_chunk_bytes = (args.max_size as u64) * 1024 * 1024;
+
+        Ok(Config {
+            input: args.input,
+            output,
+            max_chunk_bytes,
+            format,
+            bitrate_kbps,
+            silence_threshold_db: args.silence_threshold,
+            silence_duration_secs: args.silence_duration,
+            use_silence_detection: !args.no_silence_detection,
+            verbose: args.verbose,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::File;
+    use std::io::Write;
+    use tempfile::TempDir;
+
+    fn create_test_file(dir: &TempDir, filename: &str) -> PathBuf {
+        let path = dir.path().join(filename);
+        let mut file = File::create(&path).unwrap();
+        writeln!(file, "test").unwrap();
+        path
+    }
+
+    #[test]
+    fn test_config_from_args_valid() {
+        let temp_dir = TempDir::new().unwrap();
+        let input_path = create_test_file(&temp_dir, "video.mp4");
+
+        let args = Args {
+            input: input_path.clone(),
+            output: None,
+            max_size: 25,
+            format: "mp3".to_string(),
+            bitrate: None,
+            silence_threshold: -30,
+            silence_duration: 0.5,
+            no_silence_detection: false,
+            verbose: false,
+        };
+
+        let config = Config::from_args(args).unwrap();
+
+        assert_eq!(config.input, input_path);
+        assert_eq!(config.output, temp_dir.path().join("video"));
+        assert_eq!(config.max_chunk_bytes, 25 * 1024 * 1024);
+        assert_eq!(config.format, AudioFormat::Mp3);
+        assert_eq!(config.bitrate_kbps, 64); // Default for mp3
+        assert_eq!(config.silence_threshold_db, -30);
+        assert_eq!(config.silence_duration_secs, 0.5);
+        assert_eq!(config.use_silence_detection, true);
+        assert_eq!(config.verbose, false);
+    }
+
+    #[test]
+    fn test_config_custom_output() {
+        let temp_dir = TempDir::new().unwrap();
+        let input_path = create_test_file(&temp_dir, "video.mp4");
+        let output_path = temp_dir.path().join("custom_output");
+
+        let args = Args {
+            input: input_path.clone(),
+            output: Some(output_path.clone()),
+            max_size: 25,
+            format: "mp3".to_string(),
+            bitrate: None,
+            silence_threshold: -30,
+            silence_duration: 0.5,
+            no_silence_detection: false,
+            verbose: false,
+        };
+
+        let config = Config::from_args(args).unwrap();
+        assert_eq!(config.output, output_path);
+    }
+
+    #[test]
+    fn test_config_custom_bitrate() {
+        let temp_dir = TempDir::new().unwrap();
+        let input_path = create_test_file(&temp_dir, "video.mp4");
+
+        let args = Args {
+            input: input_path,
+            output: None,
+            max_size: 25,
+            format: "mp3".to_string(),
+            bitrate: Some(128),
+            silence_threshold: -30,
+            silence_duration: 0.5,
+            no_silence_detection: false,
+            verbose: false,
+        };
+
+        let config = Config::from_args(args).unwrap();
+        assert_eq!(config.bitrate_kbps, 128);
+    }
+
+    #[test]
+    fn test_config_no_silence_detection() {
+        let temp_dir = TempDir::new().unwrap();
+        let input_path = create_test_file(&temp_dir, "video.mp4");
+
+        let args = Args {
+            input: input_path,
+            output: None,
+            max_size: 25,
+            format: "mp3".to_string(),
+            bitrate: None,
+            silence_threshold: -30,
+            silence_duration: 0.5,
+            no_silence_detection: true,
+            verbose: false,
+        };
+
+        let config = Config::from_args(args).unwrap();
+        assert_eq!(config.use_silence_detection, false);
+    }
+
+    #[test]
+    fn test_config_all_formats() {
+        let temp_dir = TempDir::new().unwrap();
+        let input_path = create_test_file(&temp_dir, "video.mp4");
+
+        let formats = vec![
+            ("mp3", AudioFormat::Mp3, 64),
+            ("m4a", AudioFormat::M4a, 64),
+            ("wav", AudioFormat::Wav, 128), // No default, uses fallback
+            ("flac", AudioFormat::Flac, 128), // No default, uses fallback
+            ("ogg", AudioFormat::Ogg, 64),
+            ("webm", AudioFormat::Webm, 64),
+        ];
+
+        for (format_str, expected_format, expected_bitrate) in formats {
+            let args = Args {
+                input: input_path.clone(),
+                output: None,
+                max_size: 25,
+                format: format_str.to_string(),
+                bitrate: None,
+                silence_threshold: -30,
+                silence_duration: 0.5,
+                no_silence_detection: false,
+                verbose: false,
+            };
+
+            let config = Config::from_args(args).unwrap();
+            assert_eq!(config.format, expected_format);
+            assert_eq!(config.bitrate_kbps, expected_bitrate);
+        }
+    }
+
+    #[test]
+    fn test_config_input_not_found() {
+        let args = Args {
+            input: PathBuf::from("/nonexistent/file.mp4"),
+            output: None,
+            max_size: 25,
+            format: "mp3".to_string(),
+            bitrate: None,
+            silence_threshold: -30,
+            silence_duration: 0.5,
+            no_silence_detection: false,
+            verbose: false,
+        };
+
+        let result = Config::from_args(args);
+        assert!(matches!(result, Err(CarveError::InputFileNotFound(_))));
+    }
+
+    #[test]
+    fn test_config_invalid_max_size_too_small() {
+        let temp_dir = TempDir::new().unwrap();
+        let input_path = create_test_file(&temp_dir, "video.mp4");
+
+        let args = Args {
+            input: input_path,
+            output: None,
+            max_size: 0,
+            format: "mp3".to_string(),
+            bitrate: None,
+            silence_threshold: -30,
+            silence_duration: 0.5,
+            no_silence_detection: false,
+            verbose: false,
+        };
+
+        let result = Config::from_args(args);
+        assert!(matches!(result, Err(CarveError::InvalidMaxSize(0))));
+    }
+
+    #[test]
+    fn test_config_invalid_max_size_too_large() {
+        let temp_dir = TempDir::new().unwrap();
+        let input_path = create_test_file(&temp_dir, "video.mp4");
+
+        let args = Args {
+            input: input_path,
+            output: None,
+            max_size: 501,
+            format: "mp3".to_string(),
+            bitrate: None,
+            silence_threshold: -30,
+            silence_duration: 0.5,
+            no_silence_detection: false,
+            verbose: false,
+        };
+
+        let result = Config::from_args(args);
+        assert!(matches!(result, Err(CarveError::InvalidMaxSize(501))));
+    }
+
+    #[test]
+    fn test_config_invalid_silence_threshold_too_low() {
+        let temp_dir = TempDir::new().unwrap();
+        let input_path = create_test_file(&temp_dir, "video.mp4");
+
+        let args = Args {
+            input: input_path,
+            output: None,
+            max_size: 25,
+            format: "mp3".to_string(),
+            bitrate: None,
+            silence_threshold: -61,
+            silence_duration: 0.5,
+            no_silence_detection: false,
+            verbose: false,
+        };
+
+        let result = Config::from_args(args);
+        assert!(matches!(result, Err(CarveError::InvalidSilenceThreshold(-61))));
+    }
+
+    #[test]
+    fn test_config_invalid_silence_threshold_too_high() {
+        let temp_dir = TempDir::new().unwrap();
+        let input_path = create_test_file(&temp_dir, "video.mp4");
+
+        let args = Args {
+            input: input_path,
+            output: None,
+            max_size: 25,
+            format: "mp3".to_string(),
+            bitrate: None,
+            silence_threshold: 1,
+            silence_duration: 0.5,
+            no_silence_detection: false,
+            verbose: false,
+        };
+
+        let result = Config::from_args(args);
+        assert!(matches!(result, Err(CarveError::InvalidSilenceThreshold(1))));
+    }
+
+    #[test]
+    fn test_config_invalid_silence_duration_too_short() {
+        let temp_dir = TempDir::new().unwrap();
+        let input_path = create_test_file(&temp_dir, "video.mp4");
+
+        let args = Args {
+            input: input_path,
+            output: None,
+            max_size: 25,
+            format: "mp3".to_string(),
+            bitrate: None,
+            silence_threshold: -30,
+            silence_duration: 0.05,
+            no_silence_detection: false,
+            verbose: false,
+        };
+
+        let result = Config::from_args(args);
+        assert!(result.is_err());
+        if let Err(CarveError::InvalidSilenceDuration(dur)) = result {
+            assert_eq!(dur, 0.05);
+        } else {
+            panic!("Expected InvalidSilenceDuration error");
+        }
+    }
+
+    #[test]
+    fn test_config_invalid_silence_duration_too_long() {
+        let temp_dir = TempDir::new().unwrap();
+        let input_path = create_test_file(&temp_dir, "video.mp4");
+
+        let args = Args {
+            input: input_path,
+            output: None,
+            max_size: 25,
+            format: "mp3".to_string(),
+            bitrate: None,
+            silence_threshold: -30,
+            silence_duration: 5.1,
+            no_silence_detection: false,
+            verbose: false,
+        };
+
+        let result = Config::from_args(args);
+        assert!(result.is_err());
+        if let Err(CarveError::InvalidSilenceDuration(dur)) = result {
+            assert_eq!(dur, 5.1);
+        } else {
+            panic!("Expected InvalidSilenceDuration error");
+        }
+    }
+
+    #[test]
+    fn test_config_invalid_format() {
+        let temp_dir = TempDir::new().unwrap();
+        let input_path = create_test_file(&temp_dir, "video.mp4");
+
+        let args = Args {
+            input: input_path,
+            output: None,
+            max_size: 25,
+            format: "invalid".to_string(),
+            bitrate: None,
+            silence_threshold: -30,
+            silence_duration: 0.5,
+            no_silence_detection: false,
+            verbose: false,
+        };
+
+        let result = Config::from_args(args);
+        assert!(matches!(result, Err(CarveError::UnsupportedFormat)));
+    }
 
     #[test]
     fn test_extension() {
