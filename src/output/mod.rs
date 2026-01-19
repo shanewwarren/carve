@@ -286,7 +286,7 @@ impl ManifestSummary {
 /// use carve::config::AudioFormat;
 /// use std::path::PathBuf;
 ///
-/// let manager = OutputManager::new(PathBuf::from("./chunks"));
+/// let manager = OutputManager::new(PathBuf::from("./chunks"), false);
 /// manager.prepare()?;
 /// let chunk_path = manager.chunk_path(0, &AudioFormat::Mp3);
 /// // Returns: "./chunks/chunk_001.mp3"
@@ -296,6 +296,8 @@ impl ManifestSummary {
 pub struct OutputManager {
     /// The output directory path where chunks and manifest will be stored
     output_dir: PathBuf,
+    /// Whether to overwrite existing output directory
+    overwrite: bool,
 }
 
 #[allow(dead_code)] // Will be used in Task 8.1 (main pipeline)
@@ -305,36 +307,43 @@ impl OutputManager {
     /// # Arguments
     ///
     /// * `output_dir` - Path to the directory where chunks will be stored
+    /// * `overwrite` - Whether to overwrite the directory if it exists
     ///
     /// # Example
     ///
     /// ```ignore
-    /// let manager = OutputManager::new(PathBuf::from("./output"));
+    /// let manager = OutputManager::new(PathBuf::from("./output"), false);
     /// ```
-    pub fn new(output_dir: PathBuf) -> Self {
-        Self { output_dir }
+    pub fn new(output_dir: PathBuf, overwrite: bool) -> Self {
+        Self { output_dir, overwrite }
     }
 
     /// Prepares the output directory for chunk storage.
     ///
     /// This method checks if the output directory exists:
-    /// - If it exists, returns an error (no overwrite support initially)
+    /// - If it exists and overwrite is false, returns an error
+    /// - If it exists and overwrite is true, removes the existing directory first
     /// - If it doesn't exist, creates the directory and any parent directories
     ///
     /// # Errors
     ///
-    /// Returns `CarveError::OutputDirectoryExists` if the directory already exists.
-    /// Returns `CarveError::Io` if directory creation fails.
+    /// Returns `CarveError::OutputDirectoryExists` if the directory already exists
+    /// and overwrite is false.
+    /// Returns `CarveError::Io` if directory creation or removal fails.
     ///
     /// # Example
     ///
     /// ```ignore
-    /// let manager = OutputManager::new(PathBuf::from("./new_output"));
+    /// let manager = OutputManager::new(PathBuf::from("./new_output"), false);
     /// manager.prepare()?;
     /// ```
     pub fn prepare(&self) -> Result<()> {
         if self.output_dir.exists() {
-            return Err(CarveError::OutputDirectoryExists(self.output_dir.clone()));
+            if self.overwrite {
+                std::fs::remove_dir_all(&self.output_dir)?;
+            } else {
+                return Err(CarveError::OutputDirectoryExists(self.output_dir.clone()));
+            }
         }
         std::fs::create_dir_all(&self.output_dir)?;
         Ok(())
@@ -395,7 +404,7 @@ impl OutputManager {
     /// use carve::output::{OutputManager, Manifest, ManifestInput, ManifestConfig, ManifestSummary};
     /// use std::path::PathBuf;
     ///
-    /// let manager = OutputManager::new(PathBuf::from("./output"));
+    /// let manager = OutputManager::new(PathBuf::from("./output"), false);
     /// manager.prepare()?;
     ///
     /// let manifest = Manifest::with_current_version(
@@ -429,27 +438,36 @@ mod tests {
     #[test]
     fn test_output_manager_new() {
         let path = PathBuf::from("/some/path");
-        let manager = OutputManager::new(path.clone());
+        let manager = OutputManager::new(path.clone(), false);
         assert_eq!(manager.output_dir, path);
+        assert!(!manager.overwrite);
+    }
+
+    #[test]
+    fn test_output_manager_new_with_overwrite() {
+        let path = PathBuf::from("/some/path");
+        let manager = OutputManager::new(path.clone(), true);
+        assert_eq!(manager.output_dir, path);
+        assert!(manager.overwrite);
     }
 
     #[test]
     fn test_output_manager_new_relative_path() {
         let path = PathBuf::from("relative/path");
-        let manager = OutputManager::new(path.clone());
+        let manager = OutputManager::new(path.clone(), false);
         assert_eq!(manager.output_dir, path);
     }
 
     #[test]
     fn test_output_manager_clone() {
-        let manager = OutputManager::new(PathBuf::from("/test/path"));
+        let manager = OutputManager::new(PathBuf::from("/test/path"), false);
         let cloned = manager.clone();
         assert_eq!(manager.output_dir, cloned.output_dir);
     }
 
     #[test]
     fn test_output_manager_debug() {
-        let manager = OutputManager::new(PathBuf::from("/test/path"));
+        let manager = OutputManager::new(PathBuf::from("/test/path"), false);
         let debug_str = format!("{:?}", manager);
         assert!(debug_str.contains("OutputManager"));
         assert!(debug_str.contains("/test/path"));
@@ -464,7 +482,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let output_path = temp_dir.path().join("new_output");
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
         let result = manager.prepare();
 
         assert!(result.is_ok());
@@ -477,7 +495,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let output_path = temp_dir.path().join("deep/nested/output/dir");
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
         let result = manager.prepare();
 
         assert!(result.is_ok());
@@ -491,7 +509,7 @@ mod tests {
         let output_path = temp_dir.path().join("existing_dir");
         std::fs::create_dir(&output_path).unwrap();
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
         let result = manager.prepare();
 
         assert!(result.is_err());
@@ -508,7 +526,7 @@ mod tests {
         let output_path = temp_dir.path().join("file_not_dir");
         std::fs::write(&output_path, "content").unwrap();
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
         let result = manager.prepare();
 
         // Should error because the path exists (even though it's a file)
@@ -521,14 +539,14 @@ mod tests {
 
     #[test]
     fn test_chunk_path_mp3() {
-        let manager = OutputManager::new(PathBuf::from("/output"));
+        let manager = OutputManager::new(PathBuf::from("/output"), false);
         let path = manager.chunk_path(0, &AudioFormat::Mp3);
         assert_eq!(path, PathBuf::from("/output/chunk_001.mp3"));
     }
 
     #[test]
     fn test_chunk_path_all_formats() {
-        let manager = OutputManager::new(PathBuf::from("/output"));
+        let manager = OutputManager::new(PathBuf::from("/output"), false);
 
         let formats = vec![
             (AudioFormat::Mp3, "chunk_001.mp3"),
@@ -547,7 +565,7 @@ mod tests {
 
     #[test]
     fn test_chunk_path_index_padding() {
-        let manager = OutputManager::new(PathBuf::from("/output"));
+        let manager = OutputManager::new(PathBuf::from("/output"), false);
 
         // Test various indices for proper zero-padding
         let test_cases = vec![
@@ -575,14 +593,14 @@ mod tests {
 
     #[test]
     fn test_chunk_path_relative_directory() {
-        let manager = OutputManager::new(PathBuf::from("relative/output"));
+        let manager = OutputManager::new(PathBuf::from("relative/output"), false);
         let path = manager.chunk_path(0, &AudioFormat::Mp3);
         assert_eq!(path, PathBuf::from("relative/output/chunk_001.mp3"));
     }
 
     #[test]
     fn test_chunk_path_current_directory() {
-        let manager = OutputManager::new(PathBuf::from("."));
+        let manager = OutputManager::new(PathBuf::from("."), false);
         let path = manager.chunk_path(0, &AudioFormat::Mp3);
         assert_eq!(path, PathBuf::from("./chunk_001.mp3"));
     }
@@ -593,14 +611,14 @@ mod tests {
 
     #[test]
     fn test_manifest_path() {
-        let manager = OutputManager::new(PathBuf::from("/output"));
+        let manager = OutputManager::new(PathBuf::from("/output"), false);
         let path = manager.manifest_path();
         assert_eq!(path, PathBuf::from("/output/manifest.json"));
     }
 
     #[test]
     fn test_manifest_path_relative() {
-        let manager = OutputManager::new(PathBuf::from("relative/output"));
+        let manager = OutputManager::new(PathBuf::from("relative/output"), false);
         let path = manager.manifest_path();
         assert_eq!(path, PathBuf::from("relative/output/manifest.json"));
     }
@@ -612,7 +630,7 @@ mod tests {
     #[test]
     fn test_output_dir_getter() {
         let path = PathBuf::from("/test/output");
-        let manager = OutputManager::new(path.clone());
+        let manager = OutputManager::new(path.clone(), false);
         assert_eq!(manager.output_dir(), &path);
     }
 
@@ -625,7 +643,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let output_path = temp_dir.path().join("workflow_test");
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
 
         // Prepare should create the directory
         manager.prepare().unwrap();
@@ -651,7 +669,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let output_path = temp_dir.path().join("double_prepare");
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
 
         // First prepare should succeed
         manager.prepare().unwrap();
@@ -659,6 +677,72 @@ mod tests {
         // Second prepare should fail
         let result = manager.prepare();
         assert!(matches!(result, Err(CarveError::OutputDirectoryExists(_))));
+    }
+
+    #[test]
+    fn test_prepare_overwrite_removes_existing_directory() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_path = temp_dir.path().join("overwrite_test");
+
+        // Create the directory and add a file
+        std::fs::create_dir(&output_path).unwrap();
+        let test_file = output_path.join("old_file.txt");
+        std::fs::write(&test_file, "old content").unwrap();
+        assert!(test_file.exists());
+
+        // Create manager with overwrite=true
+        let manager = OutputManager::new(output_path.clone(), true);
+        let result = manager.prepare();
+
+        assert!(result.is_ok());
+        assert!(output_path.exists());
+        assert!(output_path.is_dir());
+        // Old file should be gone
+        assert!(!test_file.exists());
+    }
+
+    #[test]
+    fn test_prepare_overwrite_allows_second_prepare() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_path = temp_dir.path().join("double_overwrite");
+
+        let manager = OutputManager::new(output_path.clone(), true);
+
+        // First prepare should succeed
+        manager.prepare().unwrap();
+
+        // Add a file to the directory
+        let test_file = output_path.join("test_file.txt");
+        std::fs::write(&test_file, "test content").unwrap();
+        assert!(test_file.exists());
+
+        // Second prepare should also succeed with overwrite=true
+        let result = manager.prepare();
+        assert!(result.is_ok());
+        assert!(output_path.exists());
+        // Old file should be gone after overwrite
+        assert!(!test_file.exists());
+    }
+
+    #[test]
+    fn test_prepare_overwrite_false_fails_on_existing() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_path = temp_dir.path().join("no_overwrite_test");
+
+        // Create the directory
+        std::fs::create_dir(&output_path).unwrap();
+
+        // Create manager with overwrite=false
+        let manager = OutputManager::new(output_path.clone(), false);
+        let result = manager.prepare();
+
+        // Should fail because directory exists
+        assert!(result.is_err());
+        if let Err(CarveError::OutputDirectoryExists(path)) = result {
+            assert_eq!(path, output_path);
+        } else {
+            panic!("Expected OutputDirectoryExists error");
+        }
     }
 
     // ============================================
@@ -1044,7 +1128,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let output_path = temp_dir.path().join("manifest_test");
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
         manager.prepare().unwrap();
 
         let input = ManifestInput::new("/test/video.mp4".to_string(), 1000.0, "mp4".to_string());
@@ -1073,7 +1157,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let output_path = temp_dir.path().join("json_content_test");
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
         manager.prepare().unwrap();
 
         let input = ManifestInput::new("/path/to/input.mov".to_string(), 3600.5, "mov".to_string());
@@ -1116,7 +1200,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let output_path = temp_dir.path().join("pretty_print_test");
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
         manager.prepare().unwrap();
 
         let input = ManifestInput::new("/test.mp4".to_string(), 100.0, "mp4".to_string());
@@ -1148,7 +1232,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let output_path = temp_dir.path().join("full_example_test");
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
         manager.prepare().unwrap();
 
         // Create a manifest matching the spec example
@@ -1220,7 +1304,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let output_path = temp_dir.path().join("overwrite_test");
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
         manager.prepare().unwrap();
 
         // Write first manifest
@@ -1259,7 +1343,7 @@ mod tests {
 
     #[test]
     fn test_write_manifest_error_nonexistent_directory() {
-        let manager = OutputManager::new(PathBuf::from("/nonexistent/path/that/doesnt/exist"));
+        let manager = OutputManager::new(PathBuf::from("/nonexistent/path/that/doesnt/exist"), false);
 
         let input = ManifestInput::new("/test.mp4".to_string(), 100.0, "mp4".to_string());
         let config = ManifestConfig::new(25, "mp3".to_string(), Some(64), true);
@@ -1287,7 +1371,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let output_path = temp_dir.path().join("empty_chunks_test");
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
         manager.prepare().unwrap();
 
         let input = ManifestInput::new("/small.mp4".to_string(), 10.0, "mp4".to_string());
@@ -1317,7 +1401,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let output_path = temp_dir.path().join("many_chunks_test");
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
         manager.prepare().unwrap();
 
         // Create 100 chunks
@@ -1362,7 +1446,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let output_path = temp_dir.path().join("no_bitrate_test");
 
-        let manager = OutputManager::new(output_path.clone());
+        let manager = OutputManager::new(output_path.clone(), false);
         manager.prepare().unwrap();
 
         let input = ManifestInput::new("/audio.wav".to_string(), 100.0, "wav".to_string());

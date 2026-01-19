@@ -43,6 +43,10 @@ pub struct Args {
     /// Verbose output
     #[arg(short, long)]
     pub verbose: bool,
+
+    /// Overwrite output directory if it exists
+    #[arg(long)]
+    pub overwrite: bool,
 }
 
 #[cfg(test)]
@@ -69,6 +73,7 @@ mod tests {
         assert_eq!(args.silence_duration, 0.5);
         assert_eq!(args.no_silence_detection, false);
         assert_eq!(args.verbose, false);
+        assert_eq!(args.overwrite, false);
     }
 
     #[test]
@@ -85,6 +90,7 @@ mod tests {
             "--silence-duration", "0.3",
             "--no-silence-detection",
             "--verbose",
+            "--overwrite",
         ]).unwrap();
 
         assert_eq!(args.input, PathBuf::from("video.mp4"));
@@ -96,6 +102,7 @@ mod tests {
         assert_eq!(args.silence_duration, 0.3);
         assert_eq!(args.no_silence_detection, true);
         assert_eq!(args.verbose, true);
+        assert_eq!(args.overwrite, true);
     }
 
     #[test]

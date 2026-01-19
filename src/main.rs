@@ -159,8 +159,11 @@ fn run_pipeline(config: &Config) -> Result<()> {
     // Stage 5: Prepare output directory
     if config.verbose {
         println!("Preparing output directory: {}", config.output.display());
+        if config.overwrite {
+            println!("  (overwrite mode enabled)");
+        }
     }
-    let output_manager = OutputManager::new(config.output.clone());
+    let output_manager = OutputManager::new(config.output.clone(), config.overwrite);
     output_manager.prepare()?;
 
     // Stage 6: Extract all chunks

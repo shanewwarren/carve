@@ -104,6 +104,8 @@ pub struct Config {
     pub use_silence_detection: bool,
     /// Verbose output mode
     pub verbose: bool,
+    /// Overwrite output directory if it exists
+    pub overwrite: bool,
 }
 
 impl Config {
@@ -167,6 +169,7 @@ impl Config {
             silence_duration_secs: args.silence_duration,
             use_silence_detection: !args.no_silence_detection,
             verbose: args.verbose,
+            overwrite: args.overwrite,
         })
     }
 }
@@ -200,6 +203,7 @@ mod tests {
             silence_duration: 0.5,
             no_silence_detection: false,
             verbose: false,
+            overwrite: false,
         };
 
         let config = Config::from_args(args).unwrap();
@@ -213,6 +217,7 @@ mod tests {
         assert_eq!(config.silence_duration_secs, 0.5);
         assert_eq!(config.use_silence_detection, true);
         assert_eq!(config.verbose, false);
+        assert_eq!(config.overwrite, false);
     }
 
     #[test]
@@ -231,6 +236,7 @@ mod tests {
             silence_duration: 0.5,
             no_silence_detection: false,
             verbose: false,
+            overwrite: false,
         };
 
         let config = Config::from_args(args).unwrap();
@@ -252,6 +258,7 @@ mod tests {
             silence_duration: 0.5,
             no_silence_detection: false,
             verbose: false,
+            overwrite: false,
         };
 
         let config = Config::from_args(args).unwrap();
@@ -273,10 +280,33 @@ mod tests {
             silence_duration: 0.5,
             no_silence_detection: true,
             verbose: false,
+            overwrite: false,
         };
 
         let config = Config::from_args(args).unwrap();
         assert_eq!(config.use_silence_detection, false);
+    }
+
+    #[test]
+    fn test_config_overwrite_enabled() {
+        let temp_dir = TempDir::new().unwrap();
+        let input_path = create_test_file(&temp_dir, "video.mp4");
+
+        let args = Args {
+            input: input_path,
+            output: None,
+            max_size: 25,
+            format: "mp3".to_string(),
+            bitrate: None,
+            silence_threshold: -30,
+            silence_duration: 0.5,
+            no_silence_detection: false,
+            verbose: false,
+            overwrite: true,
+        };
+
+        let config = Config::from_args(args).unwrap();
+        assert!(config.overwrite);
     }
 
     #[test]
@@ -304,6 +334,7 @@ mod tests {
                 silence_duration: 0.5,
                 no_silence_detection: false,
                 verbose: false,
+                overwrite: false,
             };
 
             let config = Config::from_args(args).unwrap();
@@ -324,6 +355,7 @@ mod tests {
             silence_duration: 0.5,
             no_silence_detection: false,
             verbose: false,
+            overwrite: false,
         };
 
         let result = Config::from_args(args);
@@ -345,6 +377,7 @@ mod tests {
             silence_duration: 0.5,
             no_silence_detection: false,
             verbose: false,
+            overwrite: false,
         };
 
         let result = Config::from_args(args);
@@ -366,6 +399,7 @@ mod tests {
             silence_duration: 0.5,
             no_silence_detection: false,
             verbose: false,
+            overwrite: false,
         };
 
         let result = Config::from_args(args);
@@ -387,6 +421,7 @@ mod tests {
             silence_duration: 0.5,
             no_silence_detection: false,
             verbose: false,
+            overwrite: false,
         };
 
         let result = Config::from_args(args);
@@ -408,6 +443,7 @@ mod tests {
             silence_duration: 0.5,
             no_silence_detection: false,
             verbose: false,
+            overwrite: false,
         };
 
         let result = Config::from_args(args);
@@ -429,6 +465,7 @@ mod tests {
             silence_duration: 0.05,
             no_silence_detection: false,
             verbose: false,
+            overwrite: false,
         };
 
         let result = Config::from_args(args);
@@ -455,6 +492,7 @@ mod tests {
             silence_duration: 5.1,
             no_silence_detection: false,
             verbose: false,
+            overwrite: false,
         };
 
         let result = Config::from_args(args);
@@ -481,6 +519,7 @@ mod tests {
             silence_duration: 0.5,
             no_silence_detection: false,
             verbose: false,
+            overwrite: false,
         };
 
         let result = Config::from_args(args);
