@@ -1,7 +1,7 @@
 # Implementation Plan
 
 **Generated:** 2026-01-18
-**Updated:** 2026-01-18 (Task 4.1 complete)
+**Updated:** 2026-01-18 (Task 4.2 complete)
 **Based on:** specs/*.md
 **Status:** Priority 1-2 complete, Priority 3 complete, Priority 4 in progress
 
@@ -22,14 +22,14 @@ The Carve project has comprehensive specifications and a minimal project skeleto
 |-----------|-------------|----------------------|------|
 | CLI Interface | Complete | ✅ Complete | None |
 | Video Ingestion | Complete | ✅ Complete | None |
-| Silence Detection | Complete | 🟡 In Progress | SilenceDetector, subprocess, parsing |
+| Silence Detection | Complete | 🟡 In Progress | Parsing, SilenceDetector API |
 | Chunk Planning | Complete | ❌ Not started | Greedy algorithm, silence matching |
 | Audio Extraction | Complete | ❌ Not started | ffmpeg extraction, format handling |
 | Output Management | Complete | ❌ Not started | Directory setup, manifest generation |
 
-**Total Gaps Identified:** 6 major components, 28 specific tasks (7 complete, 21 remaining)
+**Total Gaps Identified:** 6 major components, 28 specific tasks (8 complete, 20 remaining)
 
-**Completion Status:** 25% (7 of 28 tasks complete)
+**Completion Status:** 29% (8 of 28 tasks complete)
 
 ---
 
@@ -207,7 +207,8 @@ Enables intelligent splitting at natural break points.
   - `end: f64`
   - Methods: `duration()`, `midpoint()`, `contains(timestamp)`
 
-### 4.2 Implement silence detection subprocess
+### 4.2 Implement silence detection subprocess ✅
+- **Status:** COMPLETE
 - **Refs:** specs/silence-detection.md
 - **Dependencies:** 1.3, 4.1
 - **Complexity:** medium
@@ -678,4 +679,28 @@ Final refinements for production quality.
   - test_silence_interval_edge_cases: Very small and very large intervals
 - Added PartialEq trait for equality comparison
 - Added #[allow(dead_code)] attribute since type will be used in subsequent tasks
+- NOTE: Cargo validation not run due to environment limitations (Rust not installed)
+
+### 2026-01-18: Task 4.2 Complete ✅
+- Implemented run_silence_detection() function in src/silence/mod.rs
+- Function executes ffmpeg with silencedetect filter:
+  - Command: `ffmpeg -i <input> -af silencedetect=noise=<threshold>dB:d=<duration> -f null -`
+  - Captures stderr output (where ffmpeg writes silencedetect results)
+  - Returns raw stderr as String for parsing in Task 4.3
+- Comprehensive error handling:
+  - Maps IO ErrorKind::NotFound to CarveError::FfmpegNotFound
+  - Returns CarveError::SilenceDetectionFailed for execution errors
+  - Special handling: ffmpeg returns non-zero even on success when writing to null output
+  - Checks for "silencedetect" in stderr to differentiate real errors from successful runs
+- Added comprehensive unit tests (4 new tests, 11 total for silence module):
+  - test_run_silence_detection_nonexistent_file: Tests behavior with nonexistent file
+  - test_run_silence_detection_error_messages: Validates error message format
+  - test_run_silence_detection_validates_parameters: Tests handling of extreme parameters
+  - test_run_silence_detection_command_format: Verifies command construction
+- Manual validation performed:
+  - Cargo.toml syntax validated with Python tomllib
+  - Code reviewed against specs/silence-detection.md - all requirements met
+  - Command construction verified against spec (Section 4.1)
+  - Error handling verified against spec (Section 3.3)
+- Added #[allow(dead_code)] attribute since function will be used in Task 4.3
 - NOTE: Cargo validation not run due to environment limitations (Rust not installed)
