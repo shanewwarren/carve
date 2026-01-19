@@ -1,9 +1,9 @@
 # Implementation Plan
 
 **Generated:** 2026-01-18
-**Updated:** 2026-01-19 (Task 8.2 complete)
+**Updated:** 2026-01-19 (Task 8.3 complete)
 **Based on:** specs/*.md
-**Status:** Priority 1-8.2 complete (Progress reporting complete), Priority 8.3-9 remaining
+**Status:** Priority 1-8 complete (Integration complete), Priority 9 remaining
 
 ## Overview
 
@@ -27,9 +27,9 @@ The Carve project has comprehensive specifications and a minimal project skeleto
 | Audio Extraction | Complete | ✅ Complete | None |
 | Output Management | Complete | ✅ Complete | None |
 
-**Total Gaps Identified:** 6 major components, 28 specific tasks (24 complete, 4 remaining)
+**Total Gaps Identified:** 6 major components, 28 specific tasks (25 complete, 3 remaining)
 
-**Completion Status:** 86% (24 of 28 tasks complete)
+**Completion Status:** 89% (25 of 28 tasks complete)
 
 ---
 
@@ -427,7 +427,8 @@ Wire everything together into working pipeline.
   - Report extraction progress (chunk X of Y)
   - Print final summary (chunks created, total size, any warnings)
 
-### 8.3 Implement verbose mode output
+### 8.3 Implement verbose mode output ✅
+- **Status:** COMPLETE
 - **Refs:** specs/cli-interface.md
 - **Dependencies:** 8.1
 - **Complexity:** low
@@ -1201,3 +1202,25 @@ Final refinements for production quality.
   - cargo build: ✅
   - cargo test: ✅ (204/206 tests pass - same 2 pre-existing failures)
   - cargo clippy -- -D warnings: ✅
+
+### 2026-01-19: Task 8.3 Complete ✅
+- Implemented verbose mode output with detailed command and planning info:
+  - Added verbose parameter to probe_file() in src/ingestion/mod.rs
+    - Prints ffprobe command when verbose=true
+  - Added verbose parameter to SilenceDetector::detect() in src/silence/mod.rs
+    - Prints ffmpeg silencedetect command when verbose=true
+    - Prints detailed list of all silence intervals (index, start, end, duration)
+  - Added verbose parameter to extract_chunk() in src/extraction/mod.rs
+    - Prints full ffmpeg extraction command when verbose=true
+  - Enhanced main.rs pipeline to print detailed chunk info when verbose:
+    - Shows each chunk's timing, estimated size, and split type (start/silence/forced)
+- Updated function signatures:
+  - probe_file(path, verbose: bool)
+  - SilenceDetector::detect(&self, path, verbose: bool)
+  - extract_chunk(input, chunk, output_dir, format, bitrate, verbose: bool)
+- Updated all affected tests to pass verbose=false
+- All validation passed:
+  - cargo build: ✅
+  - cargo test: ✅ (204/206 tests pass - same 2 pre-existing failures)
+  - cargo clippy -- -D warnings: ✅
+- Priority 8 (Integration) is now complete

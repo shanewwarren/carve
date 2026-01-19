@@ -145,6 +145,7 @@ pub fn build_extraction_command(
 /// * `output_dir` - Directory where the extracted audio file should be saved
 /// * `format` - Audio format for the output
 /// * `bitrate_kbps` - Bitrate in kbps for compressed formats
+/// * `verbose` - If true, prints the ffmpeg command being executed
 ///
 /// # Returns
 ///
@@ -172,6 +173,7 @@ pub fn build_extraction_command(
 ///     Path::new("output"),
 ///     AudioFormat::Mp3,
 ///     64,
+///     false,
 /// ).expect("extraction failed");
 /// ```
 #[allow(dead_code)]
@@ -181,6 +183,7 @@ pub fn extract_chunk(
     output_dir: &Path,
     format: AudioFormat,
     bitrate_kbps: u32,
+    verbose: bool,
 ) -> Result<(PathBuf, u64)> {
     // Build output filename: chunk_{index+1:03}.{extension}
     // e.g., chunk_001.mp3, chunk_002.mp3, etc.
@@ -189,6 +192,19 @@ pub fn extract_chunk(
 
     // Calculate duration from chunk time range
     let duration = chunk.end - chunk.start;
+
+    // Print command in verbose mode
+    if verbose {
+        println!(
+            "    Running: ffmpeg -y -ss {} -i {} -t {} -vn -acodec {} -b:a {}k {}",
+            chunk.start,
+            input.display(),
+            duration,
+            format.codec(),
+            bitrate_kbps,
+            output_path.display()
+        );
+    }
 
     // Build and execute ffmpeg command
     let mut cmd = build_extraction_command(
@@ -310,7 +326,7 @@ pub fn extract_all_chunks(
         }
 
         // Extract the chunk
-        let (path, actual_size) = extract_chunk(input, chunk, output_dir, format, bitrate_kbps)?;
+        let (path, actual_size) = extract_chunk(input, chunk, output_dir, format, bitrate_kbps, verbose)?;
 
         // Validate size and log warning if exceeded (but continue processing)
         if actual_size > max_chunk_bytes {
@@ -627,6 +643,7 @@ mod tests {
             temp_dir.path(),
             AudioFormat::Mp3,
             64,
+            false,
         );
 
         // Should fail with ExtractionFailed or FfmpegNotFound error
@@ -654,7 +671,7 @@ mod tests {
 
             // We expect this to fail (no real video), but we can check the error message
             // or we can test the filename building logic separately
-            let result = extract_chunk(&nonexistent, &chunk, temp_dir.path(), format, 64);
+            let result = extract_chunk(&nonexistent, &chunk, temp_dir.path(), format, 64, false);
 
             // Even though extraction fails, we can verify the expected path would be correct
             // by reconstructing the filename
@@ -772,6 +789,7 @@ mod tests {
                 temp_dir.path(),
                 AudioFormat::Mp3,
                 bitrate,
+                false,
             );
             // Will fail because video doesn't exist, but bitrate should be accepted
             assert!(result.is_err());

@@ -16,7 +16,7 @@ use std::process::Command;
 /// use std::path::Path;
 ///
 /// let detector = SilenceDetector::new(-30, 0.5);
-/// let intervals = detector.detect(Path::new("video.mp4")).unwrap();
+/// let intervals = detector.detect(Path::new("video.mp4"), false).unwrap();
 /// println!("Found {} silence intervals", intervals.len());
 /// ```
 #[derive(Debug, Clone)]
@@ -60,6 +60,7 @@ impl SilenceDetector {
     ///
     /// # Arguments
     /// * `input` - Path to the audio/video file to analyze
+    /// * `verbose` - If true, prints the ffmpeg command and detailed interval info
     ///
     /// # Returns
     /// A vector of SilenceInterval structs representing all detected silence periods.
@@ -76,18 +77,42 @@ impl SilenceDetector {
     /// use std::path::Path;
     ///
     /// let detector = SilenceDetector::new(-30, 0.5);
-    /// let intervals = detector.detect(Path::new("video.mp4")).unwrap();
+    /// let intervals = detector.detect(Path::new("video.mp4"), false).unwrap();
     ///
     /// for interval in intervals {
     ///     println!("Silence from {:.2}s to {:.2}s", interval.start, interval.end);
     /// }
     /// ```
-    pub fn detect(&self, input: &Path) -> Result<Vec<SilenceInterval>> {
+    pub fn detect(&self, input: &Path, verbose: bool) -> Result<Vec<SilenceInterval>> {
+        // Print command in verbose mode
+        if verbose {
+            println!(
+                "  Running: ffmpeg -i {} -af silencedetect=noise={}dB:d={} -f null -",
+                input.display(),
+                self.threshold_db,
+                self.min_duration
+            );
+        }
+
         // Run ffmpeg silencedetect filter
         let stderr = run_silence_detection(input, self.threshold_db, self.min_duration)?;
 
         // Parse the output to extract intervals
         let intervals = parse_silence_intervals(&stderr)?;
+
+        // Print detailed intervals in verbose mode
+        if verbose && !intervals.is_empty() {
+            println!("  Detected silence intervals:");
+            for (i, interval) in intervals.iter().enumerate() {
+                println!(
+                    "    [{:3}] {:.2}s - {:.2}s (duration: {:.2}s)",
+                    i + 1,
+                    interval.start,
+                    interval.end,
+                    interval.duration()
+                );
+            }
+        }
 
         Ok(intervals)
     }
@@ -703,7 +728,7 @@ Some other output here
     fn test_silence_detector_detect_nonexistent_file() {
         // Test behavior when detecting silence in a nonexistent file
         let detector = SilenceDetector::new(-30, 0.5);
-        let result = detector.detect(Path::new("/nonexistent/file.mp4"));
+        let result = detector.detect(Path::new("/nonexistent/file.mp4"), false);
 
         // Should return an error
         assert!(result.is_err());

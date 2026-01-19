@@ -160,6 +160,7 @@ struct FfprobeStream {
 ///
 /// # Arguments
 /// * `input_path` - Path to the media file to probe
+/// * `verbose` - If true, prints the ffprobe command being executed
 ///
 /// # Returns
 /// * `Ok(String)` - JSON output from ffprobe on success
@@ -170,13 +171,22 @@ struct FfprobeStream {
 /// use std::path::Path;
 /// use carve::ingestion::probe_file;
 ///
-/// let json_output = probe_file(Path::new("video.mp4"))?;
+/// let json_output = probe_file(Path::new("video.mp4"), false)?;
 /// # Ok::<(), carve::error::CarveError>(())
 /// ```
 #[allow(dead_code)] // Will be used in Task 3.2 (MediaInfo parsing)
-pub fn probe_file(input_path: &Path) -> Result<String> {
+pub fn probe_file(input_path: &Path, verbose: bool) -> Result<String> {
     // Build the ffprobe command
     // Command: ffprobe -v quiet -print_format json -show_format -show_streams <input>
+
+    // Print command in verbose mode
+    if verbose {
+        println!(
+            "  Running: ffprobe -v quiet -print_format json -show_format -show_streams {}",
+            input_path.display()
+        );
+    }
+
     let output = Command::new("ffprobe")
         .arg("-v")
         .arg("quiet")
@@ -224,7 +234,7 @@ mod tests {
     #[test]
     fn test_probe_file_nonexistent() {
         // Test that probing a non-existent file returns an error
-        let result = probe_file(Path::new("nonexistent_file_12345.mp4"));
+        let result = probe_file(Path::new("nonexistent_file_12345.mp4"), false);
 
         // ffprobe should fail (either not found or execution error)
         assert!(result.is_err());
@@ -237,7 +247,7 @@ mod tests {
         writeln!(temp_file, "This is not a media file").unwrap();
         temp_file.flush().unwrap();
 
-        let result = probe_file(temp_file.path());
+        let result = probe_file(temp_file.path(), false);
 
         // This should fail because the file is not a valid media file
         // The exact error depends on whether ffprobe is installed

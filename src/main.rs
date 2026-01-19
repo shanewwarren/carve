@@ -63,7 +63,7 @@ fn run_pipeline(config: &Config) -> Result<()> {
     if config.verbose {
         println!("Probing input file...");
     }
-    let json_output = probe_file(&config.input)?;
+    let json_output = probe_file(&config.input, config.verbose)?;
     let media_info = MediaInfo::from_ffprobe_json(&config.input, &json_output)?;
 
     println!(
@@ -90,7 +90,7 @@ fn run_pipeline(config: &Config) -> Result<()> {
             config.silence_threshold_db,
             config.silence_duration_secs,
         );
-        let intervals = detector.detect(&config.input)?;
+        let intervals = detector.detect(&config.input, config.verbose)?;
         if config.verbose {
             println!("Found {} silence intervals", intervals.len());
         } else {
@@ -123,6 +123,31 @@ fn run_pipeline(config: &Config) -> Result<()> {
             chunk_plan.silence_splits,
             chunk_plan.forced_splits
         );
+
+        // Print detailed chunk information
+        println!("  Chunk details:");
+        let mut silence_split_budget = chunk_plan.silence_splits;
+        for (i, chunk) in chunk_plan.chunks.iter().enumerate() {
+            // Determine split type (same logic as build_manifest)
+            let split_type = if i == 0 {
+                "start"
+            } else if silence_split_budget > 0 {
+                silence_split_budget -= 1;
+                "silence"
+            } else {
+                "forced"
+            };
+
+            println!(
+                "    [{:3}] {:.2}s - {:.2}s (duration: {:.2}s, est. {:.2} MB, split: {})",
+                i + 1,
+                chunk.start,
+                chunk.end,
+                chunk.duration(),
+                chunk.estimated_size_bytes as f64 / 1_000_000.0,
+                split_type
+            );
+        }
     }
 
     // Handle edge case: no chunks to create
