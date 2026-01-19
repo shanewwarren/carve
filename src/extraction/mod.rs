@@ -291,14 +291,22 @@ pub fn extract_all_chunks(
     let mut oversized_count = 0;
 
     for (i, chunk) in chunks.iter().enumerate() {
+        // Always show basic progress (chunk X of Y)
+        // In verbose mode, also show time range details
         if verbose {
             println!(
-                "Extracting chunk {} of {} ({}s - {}s)...",
+                "  Extracting chunk {} of {} ({:.1}s - {:.1}s)...",
                 i + 1,
                 chunks.len(),
                 chunk.start,
                 chunk.end
             );
+        } else {
+            // Simple progress indicator for non-verbose mode
+            print!("\r  Extracting chunk {} of {}...", i + 1, chunks.len());
+            // Flush stdout to ensure immediate display
+            use std::io::Write;
+            std::io::stdout().flush().ok();
         }
 
         // Extract the chunk
@@ -323,11 +331,21 @@ pub fn extract_all_chunks(
         results.push(result);
     }
 
+    // Clear the progress line in non-verbose mode
+    if !verbose && !chunks.is_empty() {
+        println!("\r  Extracted {} chunks                ", results.len());
+    }
+
     if verbose {
-        println!("Successfully extracted {} chunks", results.len());
-        if oversized_count > 0 {
-            println!("Warning: {} chunks exceeded the size limit", oversized_count);
-        }
+        println!("  Extracted {} chunks successfully", results.len());
+    }
+
+    // Always show warning about oversized chunks
+    if oversized_count > 0 {
+        eprintln!(
+            "Warning: {} chunk(s) exceeded the size limit",
+            oversized_count
+        );
     }
 
     Ok(results)

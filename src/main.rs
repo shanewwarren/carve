@@ -75,11 +75,16 @@ fn run_pipeline(config: &Config) -> Result<()> {
 
     // Stage 3: Detect silence (if enabled)
     let silence_intervals = if config.use_silence_detection {
+        // Show silence detection in progress
         if config.verbose {
             println!(
                 "Detecting silence (threshold: {}dB, duration: {}s)...",
                 config.silence_threshold_db, config.silence_duration_secs
             );
+        } else {
+            print!("Detecting silence...");
+            use std::io::Write;
+            std::io::stdout().flush().ok();
         }
         let detector = SilenceDetector::new(
             config.silence_threshold_db,
@@ -88,6 +93,8 @@ fn run_pipeline(config: &Config) -> Result<()> {
         let intervals = detector.detect(&config.input)?;
         if config.verbose {
             println!("Found {} silence intervals", intervals.len());
+        } else {
+            println!(" found {} intervals", intervals.len());
         }
         intervals
     } else {
@@ -160,7 +167,7 @@ fn run_pipeline(config: &Config) -> Result<()> {
     output_manager.write_manifest(&manifest)?;
 
     // Stage 8: Print summary
-    print_summary(&manifest, config.verbose);
+    print_summary(&manifest, &config.output, config.verbose);
 
     Ok(())
 }
@@ -333,7 +340,7 @@ fn is_leap_year(year: u32) -> bool {
 }
 
 /// Prints a summary of the extraction.
-fn print_summary(manifest: &Manifest, verbose: bool) {
+fn print_summary(manifest: &Manifest, output_dir: &std::path::Path, verbose: bool) {
     println!();
     println!("Complete!");
     println!("  Chunks created: {}", manifest.summary.total_chunks);
@@ -361,5 +368,6 @@ fn print_summary(manifest: &Manifest, verbose: bool) {
         );
     }
 
-    println!("  Manifest: manifest.json");
+    println!("  Output: {}", output_dir.display());
+    println!("  Manifest: {}/manifest.json", output_dir.display());
 }

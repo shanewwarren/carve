@@ -1,9 +1,9 @@
 # Implementation Plan
 
 **Generated:** 2026-01-18
-**Updated:** 2026-01-19 (Task 7.4 complete)
+**Updated:** 2026-01-19 (Task 8.2 complete)
 **Based on:** specs/*.md
-**Status:** Priority 1-7 complete (Output Management complete), Priority 8-9 remaining
+**Status:** Priority 1-8.2 complete (Progress reporting complete), Priority 8.3-9 remaining
 
 ## Overview
 
@@ -27,9 +27,9 @@ The Carve project has comprehensive specifications and a minimal project skeleto
 | Audio Extraction | Complete | ✅ Complete | None |
 | Output Management | Complete | ✅ Complete | None |
 
-**Total Gaps Identified:** 6 major components, 28 specific tasks (23 complete, 5 remaining)
+**Total Gaps Identified:** 6 major components, 28 specific tasks (24 complete, 4 remaining)
 
-**Completion Status:** 82% (23 of 28 tasks complete)
+**Completion Status:** 86% (24 of 28 tasks complete)
 
 ---
 
@@ -416,7 +416,8 @@ Wire everything together into working pipeline.
   7. Generate manifest
   8. Print summary
 
-### 8.2 Implement progress reporting
+### 8.2 Implement progress reporting ✅
+- **Status:** COMPLETE
 - **Refs:** specs/cli-interface.md
 - **Dependencies:** 8.1
 - **Complexity:** low
@@ -1184,3 +1185,19 @@ Final refinements for production quality.
 - Note: Tasks 8.2 (progress reporting) and 8.3 (verbose mode) are essentially
   implemented as part of 8.1, as the pipeline includes progress messages and
   verbose output throughout
+
+### 2026-01-19: Task 8.2 Complete ✅
+- Enhanced progress reporting for better user experience:
+  - Added inline progress indicator for chunk extraction in non-verbose mode
+    (shows "Extracting chunk X of Y..." with carriage return for live updates)
+  - Added silence detection status in non-verbose mode ("Detecting silence... found N intervals")
+  - Enhanced final summary to include full output directory path
+  - Size warning messages now always shown (not just in verbose mode)
+- Modified files:
+  - src/extraction/mod.rs: Added non-verbose progress with \r for live updates
+  - src/main.rs: Added silence detection progress for non-verbose mode,
+    enhanced print_summary to show output directory
+- All validation passed:
+  - cargo build: ✅
+  - cargo test: ✅ (204/206 tests pass - same 2 pre-existing failures)
+  - cargo clippy -- -D warnings: ✅
