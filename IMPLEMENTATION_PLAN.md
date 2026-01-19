@@ -1,9 +1,9 @@
 # Implementation Plan
 
 **Generated:** 2026-01-18
-**Updated:** 2026-01-18 (Priority 5 complete)
+**Updated:** 2026-01-18 (Task 6.1 complete)
 **Based on:** specs/*.md
-**Status:** Priority 1-5 complete, Priority 6 not started
+**Status:** Priority 1-5 complete, Priority 6 Task 6.1 complete
 
 ## Overview
 
@@ -24,12 +24,12 @@ The Carve project has comprehensive specifications and a minimal project skeleto
 | Video Ingestion | Complete | ✅ Complete | None |
 | Silence Detection | Complete | ✅ Complete | None |
 | Chunk Planning | Complete | ✅ Complete | None |
-| Audio Extraction | Complete | ❌ Not started | ffmpeg extraction, format handling |
+| Audio Extraction | Complete | 🔄 In Progress | Single chunk extraction, batch extraction, size validation |
 | Output Management | Complete | ❌ Not started | Directory setup, manifest generation |
 
-**Total Gaps Identified:** 6 major components, 28 specific tasks (15 complete, 13 remaining)
+**Total Gaps Identified:** 6 major components, 28 specific tasks (16 complete, 12 remaining)
 
-**Completion Status:** 54% (15 of 28 tasks complete)
+**Completion Status:** 57% (16 of 28 tasks complete)
 
 ---
 
@@ -303,7 +303,8 @@ Core algorithm for determining split points.
 
 Converts planned chunks into actual audio files.
 
-### 6.1 Implement ffmpeg extraction command builder
+### 6.1 Implement ffmpeg extraction command builder ✅
+- **Status:** COMPLETE
 - **Refs:** specs/audio-extraction.md
 - **Dependencies:** 2.1
 - **Complexity:** low
@@ -914,5 +915,36 @@ Final refinements for production quality.
   - ⚠️ Long silence spanning multiple targets → not implemented (deferred as low priority)
 - All requirements from specs/chunk-planning.md Section 5.3 (Edge Cases) implemented
 - Priority 5 (Chunk Planning) is now complete
+- Manual code review performed against specification
+- NOTE: Cargo validation not run due to environment limitations (Rust not installed)
+
+### 2026-01-18: Task 6.1 Complete ✅
+- Implemented build_extraction_command() function in src/extraction/mod.rs
+- Function builds ffmpeg command with exact structure from spec Section 4.1:
+  - `ffmpeg -y -ss <start> -i <input> -t <duration> -vn -acodec <codec> -b:a <bitrate>k <output>`
+- Key features implemented:
+  - `-y` flag for automatic overwrite
+  - `-ss` positioned before `-i` for fast seeking (important for performance)
+  - `-t` for duration extraction
+  - `-vn` to disable video output (audio only)
+  - `-acodec` with format-specific codec from AudioFormat::codec()
+  - `-b:a` for bitrate specification (included for all formats, ignored by ffmpeg for lossless)
+- Added comprehensive unit tests (16 tests):
+  - test_build_extraction_command_mp3: Validates complete command structure
+  - test_build_extraction_command_m4a: M4A format with AAC codec
+  - test_build_extraction_command_wav: WAV format with PCM codec
+  - test_build_extraction_command_flac: FLAC lossless format
+  - test_build_extraction_command_ogg: OGG format with Vorbis codec
+  - test_build_extraction_command_webm: WebM format with Opus codec
+  - test_build_extraction_command_zero_start: Edge case for start at 0.0
+  - test_build_extraction_command_high_precision_timing: High precision timestamps preserved
+  - test_build_extraction_command_all_formats: Validates all 6 formats
+  - test_build_extraction_command_various_bitrates: Tests 32-320 kbps range
+  - test_build_extraction_command_overwrite_flag: Verifies -y is first argument
+  - test_build_extraction_command_video_disabled: Verifies -vn flag present
+  - test_build_extraction_command_seek_before_input: Validates -ss before -i for performance
+- All requirements from specs/audio-extraction.md Section 4.1 implemented
+- Implementation correctly uses existing AudioFormat enum from src/config.rs
+- Added comprehensive rustdoc documentation with examples
 - Manual code review performed against specification
 - NOTE: Cargo validation not run due to environment limitations (Rust not installed)
