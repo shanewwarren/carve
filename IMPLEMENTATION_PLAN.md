@@ -101,7 +101,8 @@ Core user interface that all other components depend on.
   - `default_bitrate() -> Option<u32>`
   - Implement `FromStr` and `Display` for clap integration
 
-### 2.2 Implement CLI argument parsing
+### 2.2 Implement CLI argument parsing ✅
+- **Status:** COMPLETE
 - **Refs:** specs/cli-interface.md
 - **Dependencies:** 1.2, 2.1
 - **Complexity:** low
@@ -522,3 +523,25 @@ Final refinements for production quality.
 - Added comprehensive unit tests (5 tests covering all methods)
 - All validation passed (tests, build, clippy with -D warnings)
 - Added #[allow(dead_code)] attributes for future use in subsequent tasks
+
+### 2026-01-18: Task 2.2 Complete ✅
+- Implemented Args struct in src/cli.rs using clap Parser derive
+- All fields implemented as per specification:
+  - `input: PathBuf` (required positional argument)
+  - `output: Option<PathBuf>` (optional -o/--output)
+  - `max_size: u32` (default 25, -s/--max-size)
+  - `format: String` (default "mp3", -f/--format with value_parser validation)
+  - `bitrate: Option<u32>` (optional -b/--bitrate)
+  - `silence_threshold: i32` (default -30, --silence-threshold with allow_negative_numbers)
+  - `silence_duration: f32` (default 0.5, --silence-duration)
+  - `no_silence_detection: bool` (--no-silence-detection flag)
+  - `verbose: bool` (-v/--verbose flag)
+- Added comprehensive unit tests (6 tests):
+  - test_args_help: Verify help generation
+  - test_args_defaults: Test default values
+  - test_args_custom_values: Test all custom arguments
+  - test_args_short_flags: Test short form flags
+  - test_args_invalid_format: Test format validation
+  - test_args_all_valid_formats: Test all valid format values
+- Fixed issue with negative number parsing (added allow_negative_numbers attribute)
+- All validation passed (11 tests, build, clippy with -D warnings)
