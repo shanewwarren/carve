@@ -1,16 +1,15 @@
 # Implementation Plan
 
 **Generated:** 2026-01-18
-**Updated:** 2026-01-19 (Task 9.3 completed - all tests passing)
+**Updated:** 2026-01-19 (Task 9.2 verified complete - ffmpeg/ffprobe error handling)
 **Based on:** specs/*.md
-**Status:** 95% Complete - Core functionality implemented, all tests passing
+**Status:** 97% Complete - Core functionality and error handling complete, all tests passing
 
 ## Executive Summary
 
 The Carve project is **feature-complete** for its core functionality. All 6 specification modules have been implemented with comprehensive test coverage (206 tests, all passing). Remaining gaps:
 
-1. **Error handling** - ffmpeg/ffprobe "not installed" detection could be improved (Task 9.2)
-2. **Optional enhancement** - `--overwrite` flag mentioned in output-management.md spec but not yet implemented
+1. **Optional enhancement** - `--overwrite` flag mentioned in output-management.md spec but not yet implemented
 
 ---
 
@@ -51,15 +50,19 @@ All core implementation tasks from the original plan have been completed:
 - **Status:** COMPLETE
 - **Description:** Error messages enhanced with context (file paths, valid format lists)
 
-### 9.2 Handle ffmpeg/ffprobe not installed
-- **Status:** PENDING
+### 9.2 Handle ffmpeg/ffprobe not installed ✅
+- **Status:** COMPLETE (verified 2026-01-19)
 - **Refs:** specs/video-ingestion.md, specs/silence-detection.md, specs/audio-extraction.md
 - **Dependencies:** None
 - **Complexity:** Low
-- **Description:** When ffmpeg or ffprobe is not found in PATH:
-  - Currently returns generic "not found" errors
-  - Should provide helpful message: "ffmpeg is required but not found. Install from https://ffmpeg.org/"
-  - Test for platform-specific PATH checking
+- **Description:** Verified that ffmpeg/ffprobe "not installed" error handling is already implemented:
+  - **error.rs**: Defines `FfprobeNotFound` and `FfmpegNotFound` with helpful messages
+    - "ffprobe not found - please install ffmpeg (https://ffmpeg.org/download.html)"
+    - "ffmpeg not found - please install ffmpeg (https://ffmpeg.org/download.html)"
+  - **ingestion/mod.rs**: Checks `ErrorKind::NotFound` and returns `FfprobeNotFound` (line 203)
+  - **silence/mod.rs**: Checks `ErrorKind::NotFound` and returns `FfmpegNotFound` (line 154)
+  - **extraction/mod.rs**: Checks `ErrorKind::NotFound` and returns `FfmpegNotFound` (line 220)
+  - All 206 tests passing
 
 ### 9.3 Fix failing tests ✅
 - **Status:** COMPLETE
@@ -122,16 +125,17 @@ These are features mentioned in spec "Open Questions" sections or as optional ca
 
 ## Implementation Order Summary
 
-**Immediate (Bug Fixes):**
-1. Task 9.3: Fix 2 failing tests (~30 minutes)
-2. Task 9.2: Improve ffmpeg/ffprobe error messages (~30 minutes)
+**Priority 9 (Complete):**
+- ✅ Task 9.1: Comprehensive input validation messages
+- ✅ Task 9.2: ffmpeg/ffprobe "not installed" error handling (verified complete)
+- ✅ Task 9.3: Fix 2 failing tests
 
 **Optional (Enhancements):**
-3. Task 10.1: `--overwrite` flag (~1 hour)
-4. Task 10.2: `--dry-run` flag (~1 hour)
-5. Task 10.3: Integration tests (~2-3 hours)
+1. Task 10.1: `--overwrite` flag
+2. Task 10.2: `--dry-run` flag
+3. Task 10.3: Integration tests
 
-**Total Remaining Work:** ~1 hour for bug fixes, ~5 hours for all optional enhancements
+**Total Remaining Work:** Only optional enhancements remain
 
 ---
 
