@@ -294,13 +294,13 @@ These are features from the original specs' "Open Questions" sections. They are 
 - [ ] Task 13.2: Test install script on macOS Intel
 - [ ] Task 13.3: Test install script on macOS ARM
 - [ ] Task 13.4: Test install script on Linux x86_64
-- [ ] Task 13.5: Create README.md with installation docs
+- [x] Task 13.5: Create README.md with installation docs
 
 ### Phase 4: Optional Enhancements (Priority 14)
 - [ ] Task 14.1: `--dry-run` flag (optional)
 - [ ] Task 14.2: Integration tests (optional)
 
-**Total Remaining Tasks:** 5 (excluding optional enhancements)
+**Total Remaining Tasks:** 4 (excluding optional enhancements)
 
 ---
 
@@ -415,7 +415,7 @@ These are features from the original specs' "Open Questions" sections. They are 
 | CLI subcommand structure | ✅ Implemented |
 | UpgradeError types | ✅ Implemented |
 
-#### installation.md 🟡
+#### installation.md ✅
 | Feature | Status |
 |---------|--------|
 | scripts/install.sh | ✅ Implemented |
@@ -423,7 +423,7 @@ These are features from the original specs' "Open Questions" sections. They are 
 | Latest version fetching | ✅ Implemented |
 | Download and extraction | ✅ Implemented |
 | PATH check | ✅ Implemented |
-| README.md with install docs | ❌ Not Implemented |
+| README.md with install docs | ✅ Implemented |
 
 ---
 
