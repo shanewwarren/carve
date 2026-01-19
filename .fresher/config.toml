@@ -25,6 +25,7 @@ enabled = true
 timeout = 30
 
 [docker]
-use_docker = false
+use_docker = true
 memory = "4g"
 cpus = "2"
+presets = ["rust"]
