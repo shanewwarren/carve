@@ -20,6 +20,12 @@ thiserror = "1"
 # Silence detection output parsing
 regex = "1"
 
+# Self-update dependencies
+ureq = "2"          # HTTP client (minimal, no async runtime)
+semver = "1"        # Version comparison
+flate2 = "1"        # Gzip decompression
+tar = "0.4"         # Tar archive extraction
+
 [dev-dependencies]
 # Temporary directory/file testing utilities
 tempfile = "3"
