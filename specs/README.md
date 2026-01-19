@@ -17,12 +17,22 @@ This directory contains specifications for the project's features and systems. E
 
 | Spec | Status | Purpose |
 |------|--------|---------|
-| [cli-interface.md](./cli-interface.md) | Planned | Command-line argument parsing and configuration |
-| [video-ingestion.md](./video-ingestion.md) | Planned | Reading and validating input video files |
-| [silence-detection.md](./silence-detection.md) | Planned | Identifying natural break points in audio |
-| [chunk-planning.md](./chunk-planning.md) | Planned | Calculating optimal split points within size limits |
-| [audio-extraction.md](./audio-extraction.md) | Planned | Converting video segments to audio format |
-| [output-management.md](./output-management.md) | Planned | Organizing output files and directory structure |
+| [cli-interface.md](./cli-interface.md) | Complete | Command-line argument parsing and configuration |
+| [video-ingestion.md](./video-ingestion.md) | Complete | Reading and validating input video files |
+| [silence-detection.md](./silence-detection.md) | Complete | Identifying natural break points in audio |
+| [chunk-planning.md](./chunk-planning.md) | Complete | Calculating optimal split points within size limits |
+| [audio-extraction.md](./audio-extraction.md) | Complete | Converting video segments to audio format |
+| [output-management.md](./output-management.md) | Complete | Organizing output files and directory structure |
+
+---
+
+## Distribution & Updates
+
+| Spec | Status | Purpose |
+|------|--------|---------|
+| [release-workflow.md](./release-workflow.md) | Planned | GitHub Actions workflow for multi-architecture releases |
+| [self-update.md](./self-update.md) | Planned | CLI command to check for and install newer versions |
+| [installation.md](./installation.md) | Planned | Install script and distribution methods for end users |
 
 ---
 
