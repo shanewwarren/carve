@@ -1,0 +1,15 @@
+#!/bin/bash
+# Hook: next_iteration
+# Runs before each iteration
+# Exit 0 to continue, exit 1 to skip iteration, exit 2 to abort loop
+
+echo "Starting iteration $FRESHER_ITERATION..."
+
+# Example: Skip iteration if disk space is low
+# available=$(df -k . | tail -1 | awk '{print $4}')
+# if [ "$available" -lt 1048576 ]; then
+#     echo "Warning: Low disk space, skipping iteration"
+#     exit 1
+# fi
+
+exit 0

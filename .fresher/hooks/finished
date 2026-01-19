@@ -1,0 +1,19 @@
+#!/bin/bash
+# Hook: finished
+# Runs when the loop ends (any exit condition)
+# Environment variables available:
+#   FRESHER_TOTAL_ITERATIONS - Total iterations completed
+#   FRESHER_TOTAL_COMMITS - Total commits made
+#   FRESHER_DURATION - Total duration in seconds
+#   FRESHER_FINISH_TYPE - How loop ended (manual, error, max_iterations, complete, no_changes)
+
+echo "Fresher loop finished"
+echo "  Iterations: $FRESHER_TOTAL_ITERATIONS"
+echo "  Commits: $FRESHER_TOTAL_COMMITS"
+echo "  Duration: ${FRESHER_DURATION}s"
+echo "  Finish type: $FRESHER_FINISH_TYPE"
+
+# Example: Send notification
+# curl -X POST "https://slack.webhook/..." -d "{\"text\": \"Fresher completed: $FRESHER_FINISH_TYPE\"}"
+
+exit 0

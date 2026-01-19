@@ -1,0 +1,14 @@
+#!/bin/bash
+# Hook: started
+# Runs once when the loop starts
+# Exit 0 to continue, exit 2 to abort loop
+
+echo "Fresher loop starting..."
+
+# Example: Check for required tools
+# if ! command -v claude &> /dev/null; then
+#     echo "Error: claude command not found"
+#     exit 2
+# fi
+
+exit 0
