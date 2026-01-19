@@ -72,7 +72,8 @@ These tasks establish the basic project structure and must be completed first.
       └── mod.rs
   ```
 
-### 1.3 Implement error types
+### 1.3 Implement error types ✅
+- **Status:** COMPLETE
 - **Refs:** All specs (error handling sections)
 - **Dependencies:** 1.1, 1.2
 - **Complexity:** low
@@ -494,3 +495,16 @@ Final refinements for production quality.
 - Created module directories: ingestion/, silence/, planning/, extraction/, output/
 - Updated main.rs to declare all modules
 - Verified with cargo build and clippy - all passed
+
+### 2026-01-18: Task 1.3 Complete ✅
+- Implemented comprehensive CarveError enum using thiserror
+- Covered all error scenarios identified across 6 specification files:
+  - Input validation errors (file not found, invalid parameters)
+  - Video ingestion errors (ffprobe availability, parsing, validation)
+  - Silence detection errors (ffmpeg availability, execution, parsing)
+  - Audio extraction errors (ffmpeg execution, size validation)
+  - Output management errors (directory conflicts, manifest writing)
+  - Generic IO and JSON errors with automatic conversion via #[from]
+- Added Result<T> type alias for convenience
+- All validation passed (tests, build, clippy with -D warnings)
+- Added #[allow(dead_code)] attributes since types will be used in subsequent tasks
