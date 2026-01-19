@@ -1,17 +1,24 @@
 # Implementation Plan
 
 **Generated:** 2026-01-18
-**Updated:** 2026-01-19 (Task 10.1 complete - --overwrite flag implemented)
-**Based on:** specs/*.md
-**Status:** 100% Complete - All specs implemented, 206 tests passing
+**Updated:** 2026-01-19 (Added Distribution & Updates specs analysis)
+**Based on:** specs/*.md (9 specifications total)
+**Status:** Core Features 100% Complete | Distribution Features Not Started
 
 ## Executive Summary
 
-The Carve project is **100% feature-complete**. All 6 specification modules have been fully implemented with comprehensive test coverage (206 tests, all passing). No remaining gaps.
+The Carve project has **two distinct feature sets**:
+
+1. **Core Features** (6 specs) - **100% Complete** with 206+ tests passing
+2. **Distribution & Updates** (3 specs) - **Not Started**
+
+The core audio/video splitting functionality is fully implemented. The distribution features (GitHub Actions release workflow, self-update command, and installation script) are planned but not yet implemented.
 
 ---
 
 ## Gap Analysis Summary
+
+### Core Features (Complete)
 
 | Component | Spec Status | Implementation Status | Gaps |
 |-----------|-------------|----------------------|------|
@@ -22,12 +29,23 @@ The Carve project is **100% feature-complete**. All 6 specification modules have
 | Audio Extraction | Complete | ✅ Complete | None |
 | Output Management | Complete | ✅ Complete | None |
 
-**Specifications Analyzed:** 6 (cli-interface, video-ingestion, silence-detection, chunk-planning, audio-extraction, output-management)
-**Total Gaps Identified:** 0 - All specs fully implemented
+### Distribution & Updates (Not Started)
+
+| Component | Spec Status | Implementation Status | Gaps |
+|-----------|-------------|----------------------|------|
+| Release Workflow | Planned | ❌ Not Started | Full implementation needed |
+| Self-Update | Planned | ❌ Not Started | Full implementation needed |
+| Installation | Planned | ❌ Not Started | Full implementation needed |
+
+**Specifications Analyzed:** 9 total
+- 6 Core Feature specs - All fully implemented
+- 3 Distribution specs - None implemented
+
+**Total Gaps Identified:** 3 major feature sets (Release Workflow, Self-Update, Installation)
 
 ---
 
-## Priority 1-8: COMPLETE ✅
+## Priority 1-10: Core Features COMPLETE ✅
 
 All core implementation tasks from the original plan have been completed:
 
@@ -39,68 +57,201 @@ All core implementation tasks from the original plan have been completed:
 - ✅ **Priority 6:** Audio Extraction (ffmpeg extraction, size validation)
 - ✅ **Priority 7:** Output Management (OutputManager, Manifest generation)
 - ✅ **Priority 8:** Integration (main pipeline, progress reporting, verbose mode)
+- ✅ **Priority 9:** Polish and Edge Cases (validation, error handling, test fixes)
+- ✅ **Priority 10.1:** `--overwrite` flag implemented
 
 ---
 
-## Priority 9: Polish and Edge Cases
+## Priority 11: Release Workflow
 
-### 9.1 Add comprehensive input validation messages ✅
-- **Status:** COMPLETE
-- **Description:** Error messages enhanced with context (file paths, valid format lists)
+**Spec:** specs/release-workflow.md
+**Status:** NOT STARTED
+**Purpose:** GitHub Actions workflow for automated multi-architecture releases
 
-### 9.2 Handle ffmpeg/ffprobe not installed ✅
-- **Status:** COMPLETE (verified 2026-01-19)
-- **Refs:** specs/video-ingestion.md, specs/silence-detection.md, specs/audio-extraction.md
+### 11.1 Create basic release workflow file
+- **Refs:** specs/release-workflow.md Section 5
 - **Dependencies:** None
 - **Complexity:** Low
-- **Description:** Verified that ffmpeg/ffprobe "not installed" error handling is already implemented:
-  - **error.rs**: Defines `FfprobeNotFound` and `FfmpegNotFound` with helpful messages
-    - "ffprobe not found - please install ffmpeg (https://ffmpeg.org/download.html)"
-    - "ffmpeg not found - please install ffmpeg (https://ffmpeg.org/download.html)"
-  - **ingestion/mod.rs**: Checks `ErrorKind::NotFound` and returns `FfprobeNotFound` (line 203)
-  - **silence/mod.rs**: Checks `ErrorKind::NotFound` and returns `FfmpegNotFound` (line 154)
-  - **extraction/mod.rs**: Checks `ErrorKind::NotFound` and returns `FfmpegNotFound` (line 220)
-  - All 206 tests passing
+- **Description:** Create `.github/workflows/release.yml` with single target
+  - Trigger on `v*` tags
+  - Build for one target (e.g., x86_64-unknown-linux-gnu)
+  - Package as tarball
 
-### 9.3 Fix failing tests ✅
-- **Status:** COMPLETE
-- **Refs:** Existing test suite
-- **Dependencies:** None
+### 11.2 Add build matrix for all targets
+- **Refs:** specs/release-workflow.md Section 3.1
+- **Dependencies:** 11.1
 - **Complexity:** Low
-- **Description:** Two tests were failing and have been fixed:
-  1. `planning::tests::test_plan_chunks_example_from_spec` - Fixed by adjusting max_chunk_bytes
-     - File: `src/planning/mod.rs`
-     - Root cause: Test used max_chunk_bytes=2097152 (2MB) which with 15% safety margin
-       produces target_duration=222.82s, putting the 250.5s silence outside the search window
-     - Fix: Changed max_chunk_bytes to 2371765 (~2.26MB) to get target_duration=252s,
-       which correctly places the 250.5s silence within the search window [226.8s, 277.2s]
-  2. `silence::tests::test_run_silence_detection_nonexistent_file` - Fixed by accepting FfmpegNotFound error
-     - File: `src/silence/mod.rs`
-     - Root cause: Test expected "ffmpeg failed" or "Silence detection failed" but in
-       environments without ffmpeg, the error is "ffmpeg not found"
-     - Fix: Updated assertion to also accept "ffmpeg not found" error message
+- **Description:** Expand workflow to build for all three targets:
+  - `x86_64-apple-darwin` (macOS Intel)
+  - `aarch64-apple-darwin` (macOS Apple Silicon)
+  - `x86_64-unknown-linux-gnu` (Linux)
+
+### 11.3 Add release job with artifact aggregation
+- **Refs:** specs/release-workflow.md Section 4.2
+- **Dependencies:** 11.2
+- **Complexity:** Low
+- **Description:** Add release job that:
+  - Downloads all build artifacts
+  - Creates GitHub Release using `softprops/action-gh-release@v2`
+  - Uploads all tarballs to release
+  - Auto-generates release notes
+
+### 11.4 Test release workflow end-to-end
+- **Refs:** specs/release-workflow.md Section 6
+- **Dependencies:** 11.3
+- **Complexity:** Low
+- **Description:** Create test release tag to verify workflow:
+  - Push a test tag (e.g., `v0.1.0-test`)
+  - Verify all three binaries build successfully
+  - Verify release is created with correct artifacts
+  - Delete test release after verification
 
 ---
 
-## Priority 10: Optional Enhancements
+## Priority 12: Self-Update Feature
 
-These are features mentioned in spec "Open Questions" sections or as optional capabilities. They are not required for MVP but would improve the tool.
+**Spec:** specs/self-update.md
+**Status:** NOT STARTED
+**Purpose:** CLI command to check for and install newer versions
 
-### 10.1 Implement `--overwrite` flag ✅
-- **Status:** COMPLETE (2026-01-19)
-- **Refs:** specs/output-management.md (Section 3.1, 4.1)
-- **Dependencies:** 7.1 (OutputManager)
+### 12.1 Add upgrade dependencies to Cargo.toml
+- **Refs:** specs/self-update.md Section 5
+- **Dependencies:** 11 (Release Workflow - need releases to test against)
 - **Complexity:** Low
-- **Description:** Implemented `--overwrite` flag:
-  - Added `--overwrite` flag to cli.rs Args struct
-  - Pass through Config to OutputManager
-  - In `prepare()`, if overwrite=true and dir exists, removes with `fs::remove_dir_all()` before creating
-  - Comprehensive tests added for overwrite functionality
+- **Description:** Add dependencies:
+  ```toml
+  ureq = "2"        # HTTP client
+  semver = "1"      # Version comparison
+  flate2 = "1"      # Gzip decompression
+  tar = "0.4"       # Tar extraction
+  ```
 
-### 10.2 Add `--dry-run` flag
+### 12.2 Create upgrade module structure
+- **Refs:** specs/self-update.md Section 2
+- **Dependencies:** 12.1
+- **Complexity:** Low
+- **Description:** Create module files:
+  - `src/upgrade/mod.rs` - Module exports
+  - `src/upgrade/version.rs` - Version checking logic
+  - `src/upgrade/update.rs` - Binary download and replacement
+  - Update `src/error.rs` with UpgradeError variants
+
+### 12.3 Implement version checking (`--check`)
+- **Refs:** specs/self-update.md Section 4.1, 4.3
+- **Dependencies:** 12.2
+- **Complexity:** Medium
+- **Description:** Implement `check_for_update()`:
+  - Fetch latest release from GitHub API
+  - Parse release metadata (tag_name, assets)
+  - Compare versions using semver
+  - Return UpgradeInfo struct
+  - Display comparison output
+
+### 12.4 Implement binary download and extraction
+- **Refs:** specs/self-update.md Section 4.2
+- **Dependencies:** 12.3
+- **Complexity:** Medium
+- **Description:** Implement download/extraction:
+  - Platform detection (`get_platform_target()`)
+  - Find matching artifact URL in release
+  - Download tarball via HTTPS
+  - Decompress gzip with flate2
+  - Extract binary from tar archive
+
+### 12.5 Implement atomic binary replacement
+- **Refs:** specs/self-update.md Section 4.2, 6
+- **Dependencies:** 12.4
+- **Complexity:** Medium
+- **Description:** Implement `replace_binary()`:
+  - Get current executable path
+  - Write new binary to `.new` file
+  - Set executable permissions (0o755 on Unix)
+  - Atomic rename: current → .old, .new → current
+  - Clean up .old file
+
+### 12.6 Refactor CLI to subcommands
+- **Refs:** specs/self-update.md Section 3.3
+- **Dependencies:** 12.5
+- **Complexity:** Medium
+- **Description:** Restructure CLI:
+  - Create `Command` enum with `Split` and `Upgrade` variants
+  - `SplitArgs` contains existing args (input, output, format, etc.)
+  - `UpgradeArgs` contains `--check` flag
+  - Maintain backward compatibility: `carve video.mp4` still works
+  - Wire up upgrade command to module
+
+### 12.7 Add error handling and user feedback
+- **Refs:** specs/self-update.md Section 4
+- **Dependencies:** 12.6
+- **Complexity:** Low
+- **Description:** Polish user experience:
+  - Progress messages ("Downloading...", "Extracting...", "Installing...")
+  - Success message with new version
+  - Error messages for all failure cases
+  - Handle edge case: already at latest version
+
+---
+
+## Priority 13: Installation Script
+
+**Spec:** specs/installation.md
+**Status:** NOT STARTED
+**Purpose:** One-line install script for end users
+
+### 13.1 Create install.sh script
+- **Refs:** specs/installation.md Section 4.5
+- **Dependencies:** 11 (Release Workflow - need releases to download)
+- **Complexity:** Low
+- **Description:** Create `scripts/install.sh` with:
+  - Platform detection (macOS/Linux, x86_64/arm64)
+  - Latest version fetching from GitHub API
+  - Download and extraction to `~/.local/bin`
+  - Executable permission setting
+  - PATH check with shell-specific suggestions
+
+### 13.2 Test install script on macOS Intel
+- **Refs:** specs/installation.md Section 7
+- **Dependencies:** 13.1, 11.4 (need actual release)
+- **Complexity:** Low
+- **Description:** Verify script works on macOS Intel:
+  - Correct platform detection
+  - Successful download and extraction
+  - Binary runs correctly
+
+### 13.3 Test install script on macOS ARM
+- **Refs:** specs/installation.md Section 7
+- **Dependencies:** 13.1, 11.4
+- **Complexity:** Low
+- **Description:** Verify script works on macOS Apple Silicon
+
+### 13.4 Test install script on Linux x86_64
+- **Refs:** specs/installation.md Section 7
+- **Dependencies:** 13.1, 11.4
+- **Complexity:** Low
+- **Description:** Verify script works on Linux x86_64
+
+### 13.5 Create README.md with installation docs
+- **Refs:** specs/installation.md Section 5
+- **Dependencies:** 13.1
+- **Complexity:** Low
+- **Description:** Create project README with:
+  - Quick Install section (curl command)
+  - Cargo Install alternative
+  - Manual Download instructions
+  - Updating section (carve upgrade)
+  - Usage examples
+  - Requirements (ffmpeg dependency)
+
+---
+
+## Priority 14: Optional Core Enhancements
+
+These are features from the original specs' "Open Questions" sections. They are not required but would improve the tool.
+
+### 14.1 Add `--dry-run` flag
 - **Status:** NOT STARTED (optional)
 - **Refs:** specs/cli-interface.md (Open Questions)
-- **Dependencies:** 8.1 (main pipeline)
+- **Dependencies:** None
 - **Complexity:** Low
 - **Description:** Preview chunks without creating files:
   - Add `--dry-run` flag to CLI
@@ -108,10 +259,10 @@ These are features mentioned in spec "Open Questions" sections or as optional ca
   - Print chunk plan without extracting
   - Skip output directory creation
 
-### 10.3 Integration tests with real media files
+### 14.2 Integration tests with real media files
 - **Status:** NOT STARTED (optional)
 - **Refs:** All specs
-- **Dependencies:** 8.1
+- **Dependencies:** None
 - **Complexity:** Medium
 - **Description:** Create end-to-end tests:
   - Generate small test audio/video files
@@ -123,23 +274,41 @@ These are features mentioned in spec "Open Questions" sections or as optional ca
 
 ## Implementation Order Summary
 
-**Priority 9 (Complete):**
-- ✅ Task 9.1: Comprehensive input validation messages
-- ✅ Task 9.2: ffmpeg/ffprobe "not installed" error handling (verified complete)
-- ✅ Task 9.3: Fix 2 failing tests
+### Phase 1: Release Automation (Priority 11)
+- [x] Task 11.1: Create basic release workflow file
+- [ ] Task 11.2: Add build matrix for all targets
+- [ ] Task 11.3: Add release job with artifact aggregation
+- [ ] Task 11.4: Test release workflow end-to-end
 
-**Priority 10 (Enhancement - Partially Complete):**
-- ✅ Task 10.1: `--overwrite` flag (implemented 2026-01-19)
-- ⬜ Task 10.2: `--dry-run` flag (optional)
-- ⬜ Task 10.3: Integration tests (optional)
+### Phase 2: Self-Update (Priority 12)
+- [ ] Task 12.1: Add upgrade dependencies to Cargo.toml
+- [ ] Task 12.2: Create upgrade module structure
+- [ ] Task 12.3: Implement version checking (`--check`)
+- [ ] Task 12.4: Implement binary download and extraction
+- [ ] Task 12.5: Implement atomic binary replacement
+- [ ] Task 12.6: Refactor CLI to subcommands
+- [ ] Task 12.7: Add error handling and user feedback
 
-**Total Remaining Work:** Only truly optional enhancements remain (dry-run, integration tests)
+### Phase 3: Installation (Priority 13)
+- [ ] Task 13.1: Create install.sh script
+- [ ] Task 13.2: Test install script on macOS Intel
+- [ ] Task 13.3: Test install script on macOS ARM
+- [ ] Task 13.4: Test install script on Linux x86_64
+- [ ] Task 13.5: Create README.md with installation docs
+
+### Phase 4: Optional Enhancements (Priority 14)
+- [ ] Task 14.1: `--dry-run` flag (optional)
+- [ ] Task 14.2: Integration tests (optional)
+
+**Total Remaining Tasks:** 16 (excluding optional enhancements)
 
 ---
 
 ## Spec Feature Coverage
 
-### cli-interface.md
+### Core Features (All Complete)
+
+#### cli-interface.md ✅
 | Feature | Status |
 |---------|--------|
 | Input file argument | ✅ Implemented |
@@ -154,7 +323,7 @@ These are features mentioned in spec "Open Questions" sections or as optional ca
 | Validation (1-500 MB, -60 to 0 dB, 0.1-5.0s) | ✅ Implemented |
 | Default output directory from input name | ✅ Implemented |
 
-### video-ingestion.md
+#### video-ingestion.md ✅
 | Feature | Status |
 |---------|--------|
 | ffprobe subprocess execution | ✅ Implemented |
@@ -168,7 +337,7 @@ These are features mentioned in spec "Open Questions" sections or as optional ca
 | Duration > 0 validation | ✅ Implemented |
 | Duration estimation for size | ✅ Implemented |
 
-### silence-detection.md
+#### silence-detection.md ✅
 | Feature | Status |
 |---------|--------|
 | SilenceInterval struct | ✅ Implemented |
@@ -181,7 +350,7 @@ These are features mentioned in spec "Open Questions" sections or as optional ca
 | Handle silence at start/end | ✅ Implemented |
 | Configurable threshold/duration | ✅ Implemented |
 
-### chunk-planning.md
+#### chunk-planning.md ✅
 | Feature | Status |
 |---------|--------|
 | Chunk struct | ✅ Implemented |
@@ -194,7 +363,7 @@ These are features mentioned in spec "Open Questions" sections or as optional ca
 | Track silence vs forced splits | ✅ Implemented |
 | Merge tiny final chunks (<1s) | ✅ Implemented |
 
-### audio-extraction.md
+#### audio-extraction.md ✅
 | Feature | Status |
 |---------|--------|
 | ffmpeg command builder | ✅ Implemented |
@@ -207,7 +376,7 @@ These are features mentioned in spec "Open Questions" sections or as optional ca
 | Size validation with warnings | ✅ Implemented |
 | Progress reporting | ✅ Implemented |
 
-### output-management.md
+#### output-management.md ✅
 | Feature | Status |
 |---------|--------|
 | OutputManager struct | ✅ Implemented |
@@ -222,6 +391,39 @@ These are features mentioned in spec "Open Questions" sections or as optional ca
 | JSON serialization | ✅ Implemented |
 | Filename pattern chunk_{idx:03}.{ext} | ✅ Implemented |
 | Overwrite support | ✅ Implemented |
+
+### Distribution Features (Not Implemented)
+
+#### release-workflow.md ❌
+| Feature | Status |
+|---------|--------|
+| .github/workflows/release.yml | ❌ Not Implemented |
+| Build matrix (3 targets) | ❌ Not Implemented |
+| Artifact packaging (tar.gz) | ❌ Not Implemented |
+| GitHub Release creation | ❌ Not Implemented |
+| Auto-generated release notes | ❌ Not Implemented |
+
+#### self-update.md ❌
+| Feature | Status |
+|---------|--------|
+| `carve upgrade` command | ❌ Not Implemented |
+| `carve upgrade --check` flag | ❌ Not Implemented |
+| GitHub API integration | ❌ Not Implemented |
+| Platform detection | ❌ Not Implemented |
+| Binary download/extraction | ❌ Not Implemented |
+| Atomic binary replacement | ❌ Not Implemented |
+| CLI subcommand structure | ❌ Not Implemented |
+| UpgradeError types | ❌ Not Implemented |
+
+#### installation.md ❌
+| Feature | Status |
+|---------|--------|
+| scripts/install.sh | ❌ Not Implemented |
+| Platform detection | ❌ Not Implemented |
+| Latest version fetching | ❌ Not Implemented |
+| Download and extraction | ❌ Not Implemented |
+| PATH check | ❌ Not Implemented |
+| README.md with install docs | ❌ Not Implemented |
 
 ---
 
@@ -238,31 +440,54 @@ These are features mentioned in spec "Open Questions" sections or as optional ca
 | extraction/mod.rs | 50 tests | ✅ All passing |
 | output/mod.rs | 44 tests | ✅ All passing |
 | main.rs | - | (integration via other modules) |
-| **Total** | **206 tests** | **206 passing, 0 failing** |
+| upgrade/ | - | ❌ Not Implemented |
+| **Total** | **206+ tests** | **All passing** |
 
 ---
 
 ## Notes
 
+### Architecture Decisions
 - The project uses subprocess calls to ffmpeg/ffprobe for maximum portability
 - All error handling uses thiserror with the CarveError enum
 - The manifest format is versioned ("1.0") for future compatibility
 - The 15% safety margin prevents chunks from exceeding Whisper API limits
-- Test failures are minor and don't affect core functionality
-- The "Open Questions" in specs represent future enhancement possibilities, not MVP requirements
+
+### Distribution Implementation Notes
+- Release workflow should be implemented first (Priority 11) as it provides:
+  - Build artifacts needed to test install script
+  - GitHub releases needed for self-update to check
+- Self-update depends on having actual releases to test against
+- Install script depends on having releases available to download
+- The CLI refactoring for subcommands (Task 12.6) is the most complex change
+  - Must maintain backward compatibility (`carve video.mp4` without `split`)
+  - Will touch cli.rs and main.rs significantly
+
+### Dependencies to Add
+For self-update feature (Priority 12):
+```toml
+ureq = "2"        # HTTP client (no async runtime)
+semver = "1"      # Version comparison
+flate2 = "1"      # Gzip decompression
+tar = "0.4"       # Tar archive extraction
+```
 
 ---
 
 ## Conclusion
 
-The Carve project implementation is **100% feature-complete** for its core use case of splitting video files into transcription-ready audio chunks. All 6 specifications have been fully implemented with comprehensive test coverage (206 tests, all passing).
+The Carve project is **100% feature-complete for core functionality**. All 6 core specifications (CLI, video ingestion, silence detection, chunk planning, audio extraction, output management) have been fully implemented with comprehensive test coverage (206+ tests, all passing).
 
-**Completed:**
-- All 6 specification modules implemented
-- All priority tasks (1-9) complete
-- `--overwrite` flag implemented (Task 10.1)
-- 206 tests passing
+**Remaining work** focuses on **distribution and updates** (3 new specs):
+1. **Release Workflow** - GitHub Actions for multi-architecture releases
+2. **Self-Update** - `carve upgrade` command
+3. **Installation** - curl-based install script and README
 
-**Optional Future Enhancements:**
-1. Add `--dry-run` flag for preview mode (Task 10.2)
-2. Add integration tests with real media files (Task 10.3)
+**Estimated Implementation Scope:**
+- 16 tasks across 3 priorities
+- 1 new GitHub workflow file
+- 1 new Rust module (upgrade/)
+- 1 new shell script (install.sh)
+- 1 new README.md file
+- CLI restructuring for subcommands
+- 4 new dependencies
