@@ -281,15 +281,29 @@ pub fn plan_chunks(
 
         // Check if this is the final chunk
         if ideal_end >= total_duration {
-            // Create final chunk to end of file
-            let duration = total_duration - current_position;
-            let estimated_size = estimate_chunk_size(duration, bitrate_kbps);
-            chunks.push(Chunk::new(
-                chunk_index,
-                current_position,
-                total_duration,
-                estimated_size,
-            ));
+            let remaining_duration = total_duration - current_position;
+
+            // Edge case: Very short remaining duration (< 1 second)
+            // Merge with previous chunk to avoid tiny fragments
+            if remaining_duration < 1.0 && !chunks.is_empty() {
+                let last_chunk = chunks.last_mut().unwrap();
+
+                // Extend the last chunk to the end of the file
+                last_chunk.end = total_duration;
+
+                // Recalculate estimated size
+                let new_duration = last_chunk.duration();
+                last_chunk.estimated_size_bytes = estimate_chunk_size(new_duration, bitrate_kbps);
+            } else {
+                // Create final chunk to end of file
+                let estimated_size = estimate_chunk_size(remaining_duration, bitrate_kbps);
+                chunks.push(Chunk::new(
+                    chunk_index,
+                    current_position,
+                    total_duration,
+                    estimated_size,
+                ));
+            }
             break;
         }
 
@@ -945,5 +959,141 @@ mod tests {
         // Should have 1 silence split
         assert_eq!(plan.silence_splits, 1);
         assert_eq!(plan.forced_splits, 0);
+    }
+
+    // Tests for edge case handling (Task 5.5)
+
+    #[test]
+    fn test_plan_chunks_merge_tiny_final_chunk() {
+        // Edge case: Very short remaining duration (< 1 second) should merge with previous chunk
+        // File: 111.5 seconds at 64 kbps, max 1 MB
+        // Target duration: ~111.4 seconds
+        // After first chunk (0-111.4), only 0.1 seconds remain
+        // Should merge with first chunk instead of creating tiny second chunk
+        let plan = plan_chunks(111.5, 1048576, 64, &[], 0.1);
+
+        // Should produce only 1 chunk (merged)
+        assert_eq!(plan.chunk_count(), 1);
+        assert_eq!(plan.chunks[0].start, 0.0);
+        assert_eq!(plan.chunks[0].end, 111.5); // Extended to include tiny remainder
+
+        // Verify size was recalculated for the extended chunk
+        let expected_size = estimate_chunk_size(111.5, 64);
+        assert_eq!(plan.chunks[0].estimated_size_bytes, expected_size);
+    }
+
+    #[test]
+    fn test_plan_chunks_no_merge_when_above_threshold() {
+        // Edge case: Remaining duration >= 1 second should NOT merge
+        // File: 112.5 seconds at 64 kbps, max 1 MB
+        // Target duration: ~111.4 seconds
+        // After first chunk (0-111.4), 1.1 seconds remain (above threshold)
+        // Should create separate final chunk
+        let plan = plan_chunks(112.5, 1048576, 64, &[], 0.1);
+
+        // Should produce 2 chunks
+        assert_eq!(plan.chunk_count(), 2);
+        assert_eq!(plan.chunks[0].start, 0.0);
+        assert_eq!(plan.chunks[1].end, 112.5);
+
+        // Verify the second chunk has the remaining duration
+        assert!((plan.chunks[1].duration() - 1.1).abs() < 0.5);
+    }
+
+    #[test]
+    fn test_plan_chunks_merge_exactly_one_second() {
+        // Edge case: Exactly 1.0 second remaining should NOT merge (boundary)
+        // File: 112.4112 seconds at 64 kbps, max 1 MB
+        // Target duration: ~111.4112 seconds (with margin)
+        // After first chunk, exactly 1.0 second remains
+        let plan = plan_chunks(112.4112, 1048576, 64, &[], 0.1);
+
+        // Should produce 2 chunks (not merged at exactly 1.0 second boundary)
+        assert_eq!(plan.chunk_count(), 2);
+    }
+
+    #[test]
+    fn test_plan_chunks_merge_with_silence_split() {
+        // Edge case: Tiny remainder after silence-based split should also merge
+        // File: 111.5 seconds with silence at 111.0
+        // Split at silence (111.0), then 0.5 seconds remain (< 1 second)
+        // Should merge remainder with previous chunk
+        let silences = vec![SilenceInterval::new(110.5, 111.5)]; // midpoint 111.0
+
+        let plan = plan_chunks(111.5, 1048576, 64, &silences, 0.1);
+
+        // Should produce 1 chunk with the tiny remainder merged
+        assert_eq!(plan.chunk_count(), 1);
+        assert_eq!(plan.chunks[0].end, 111.5);
+    }
+
+    #[test]
+    fn test_plan_chunks_merge_multiple_times() {
+        // Edge case: Multiple chunks with tiny remainder at the end
+        // File: 223.5 seconds at 64 kbps, max 1 MB
+        // Target: ~111.4 seconds
+        // Chunks: 0-111.4, 111.4-222.8, tiny 0.7 second remainder
+        // Should merge the 0.7 seconds with the second chunk
+        let plan = plan_chunks(223.5, 1048576, 64, &[], 0.1);
+
+        // Last chunk should include the merged remainder
+        let last_chunk = plan.chunks.last().unwrap();
+        assert_eq!(last_chunk.end, 223.5);
+
+        // Verify last chunk is longer than target (due to merge)
+        // But should not have a separate tiny chunk
+        let expected_chunk_count = 2; // Not 3
+        assert_eq!(plan.chunk_count(), expected_chunk_count);
+    }
+
+    #[test]
+    fn test_plan_chunks_no_merge_when_no_previous_chunk() {
+        // Edge case: File shorter than 1 second should still create a chunk (no previous to merge with)
+        // This shouldn't happen in practice but tests the safety check
+        let plan = plan_chunks(0.5, 1048576, 64, &[], 0.1);
+
+        // Should still create the chunk (can't merge with nothing)
+        assert_eq!(plan.chunk_count(), 1);
+        assert_eq!(plan.chunks[0].start, 0.0);
+        assert_eq!(plan.chunks[0].end, 0.5);
+    }
+
+    #[test]
+    fn test_plan_chunks_merge_preserves_split_statistics() {
+        // Edge case: Verify that merging doesn't affect split statistics
+        // File: 111.5 seconds with silence at 50.0
+        // First split at silence (50.0), second at ~111.4 (forced), then merge 0.1s
+        let silences = vec![SilenceInterval::new(49.5, 50.5)]; // midpoint 50.0
+
+        let plan = plan_chunks(111.5, 524288, 64, &silences, 0.1); // Smaller max to force multiple chunks
+
+        // Should have recorded the split that happened before merge
+        assert!(plan.chunk_count() >= 1);
+
+        // Total splits should match chunk_count - 1 (accounting for merged final chunk)
+        let total_splits = plan.silence_splits + plan.forced_splits;
+        assert_eq!(total_splits, plan.chunk_count() - 1);
+    }
+
+    #[test]
+    fn test_plan_chunks_merge_size_exceeds_limit() {
+        // Edge case: Merging tiny chunk may cause previous chunk to exceed size limit
+        // This is acceptable per spec: "May exceed size limit slightly"
+        // File: 111.7 seconds at 64 kbps, max 1 MB
+        // Target: ~111.4 seconds
+        // After split at 111.4, 0.3 seconds remain (< 1 second)
+        // Merge creates 111.7 second chunk (may slightly exceed estimate)
+        let plan = plan_chunks(111.7, 1048576, 64, &[], 0.1);
+
+        assert_eq!(plan.chunk_count(), 1);
+
+        // The merged chunk duration is 111.7 seconds
+        assert_eq!(plan.chunks[0].duration(), 111.7);
+
+        // Size estimate should be recalculated
+        let expected_size = estimate_chunk_size(111.7, 64);
+        assert_eq!(plan.chunks[0].estimated_size_bytes, expected_size);
+
+        // This may slightly exceed 1 MB, which is acceptable
     }
 }
