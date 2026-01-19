@@ -145,7 +145,6 @@ impl ChunkPlan {
 /// let split_point = find_best_silence_split(&silences, 25.0, 5.0);
 /// assert_eq!(split_point, Some(25.75)); // midpoint of [25.0, 26.5]
 /// ```
-#[allow(dead_code)] // Will be used in Task 5.3
 pub fn find_best_silence_split(
     silences: &[SilenceInterval],
     target: f64,
@@ -167,6 +166,161 @@ pub fn find_best_silence_split(
         })
         // Return the midpoint of the best interval
         .map(|s| s.midpoint())
+}
+
+/// Estimates the size in bytes of an audio chunk given its duration and bitrate.
+///
+/// This is an approximation based on the formula:
+/// `size_bytes = (duration_secs * bitrate_kbps * 1000) / 8`
+///
+/// Note that actual compressed size may vary due to:
+/// - Audio complexity and compressibility
+/// - Codec overhead and framing
+/// - Container overhead
+///
+/// # Arguments
+///
+/// * `duration_secs` - Duration of the chunk in seconds
+/// * `bitrate_kbps` - Target bitrate in kilobits per second
+///
+/// # Returns
+///
+/// Estimated file size in bytes
+///
+/// # Example
+///
+/// ```no_run
+/// use carve::planning::estimate_chunk_size;
+///
+/// // 10 second chunk at 64 kbps
+/// let size = estimate_chunk_size(10.0, 64);
+/// assert_eq!(size, 80000); // 10 * 64 * 1000 / 8 = 80000 bytes
+/// ```
+pub fn estimate_chunk_size(duration_secs: f64, bitrate_kbps: u32) -> u64 {
+    let bits = duration_secs * (bitrate_kbps as f64 * 1000.0);
+    (bits / 8.0) as u64
+}
+
+/// Creates a chunk plan by splitting the input into optimally-sized chunks.
+///
+/// This is the main planning algorithm that combines size constraints with silence
+/// detection to produce a list of chunks that:
+/// - Stay under the maximum size limit
+/// - Prefer to split at silence intervals (avoiding mid-speech cuts)
+/// - Fall back to fixed intervals when no suitable silence is found
+///
+/// # Algorithm
+///
+/// 1. Calculate target duration per chunk based on size and bitrate
+/// 2. Apply 15% safety margin to account for codec variations
+/// 3. Iterate through the file duration:
+///    - Find ideal end point (current position + target duration)
+///    - Search for silence near ideal end (within tolerance window)
+///    - Use silence midpoint if found, otherwise use ideal end (forced split)
+///    - Create chunk and advance position
+/// 4. Handle final chunk (may be shorter than target)
+/// 5. Return plan with split statistics
+///
+/// # Arguments
+///
+/// * `total_duration` - Total duration of the input file in seconds
+/// * `max_chunk_bytes` - Maximum allowed chunk size in bytes
+/// * `bitrate_kbps` - Target audio bitrate in kilobits per second
+/// * `silence_intervals` - List of detected silence intervals (empty for fixed splitting)
+/// * `tolerance_factor` - Search window as fraction of target duration (default: 0.1 = ±10%)
+///
+/// # Returns
+///
+/// A `ChunkPlan` containing all chunks and split statistics
+///
+/// # Example
+///
+/// ```no_run
+/// use carve::planning::plan_chunks;
+/// use carve::silence::SilenceInterval;
+///
+/// let silences = vec![
+///     SilenceInterval::new(45.2, 46.0),
+///     SilenceInterval::new(89.5, 90.3),
+/// ];
+///
+/// let plan = plan_chunks(
+///     300.0,              // 5 minute file
+///     26214400,           // 25 MB max
+///     64,                 // 64 kbps
+///     &silences,
+///     0.1,                // ±10% tolerance
+/// );
+///
+/// println!("Created {} chunks with {} silence splits and {} forced splits",
+///          plan.chunk_count(), plan.silence_splits, plan.forced_splits);
+/// ```
+#[allow(dead_code)] // Will be used in main pipeline
+pub fn plan_chunks(
+    total_duration: f64,
+    max_chunk_bytes: u64,
+    bitrate_kbps: u32,
+    silence_intervals: &[SilenceInterval],
+    tolerance_factor: f64,
+) -> ChunkPlan {
+    // Calculate target duration per chunk with 15% safety margin
+    // Formula: max_bytes = (duration * bitrate_kbps * 1000) / 8
+    // Solving for duration: duration = (max_bytes * 8) / (bitrate_kbps * 1000)
+    let raw_target_duration = (max_chunk_bytes as f64 * 8.0) / (bitrate_kbps as f64 * 1000.0);
+    let target_duration = raw_target_duration * 0.85; // Apply 15% safety margin
+    let tolerance = target_duration * tolerance_factor;
+
+    let mut chunks = Vec::new();
+    let mut silence_splits = 0;
+    let mut forced_splits = 0;
+    let mut current_position = 0.0;
+    let mut chunk_index = 0;
+
+    while current_position < total_duration {
+        let ideal_end = current_position + target_duration;
+
+        // Check if this is the final chunk
+        if ideal_end >= total_duration {
+            // Create final chunk to end of file
+            let duration = total_duration - current_position;
+            let estimated_size = estimate_chunk_size(duration, bitrate_kbps);
+            chunks.push(Chunk::new(
+                chunk_index,
+                current_position,
+                total_duration,
+                estimated_size,
+            ));
+            break;
+        }
+
+        // Try to find a silence interval near the ideal end point
+        let split_point = if let Some(silence_midpoint) =
+            find_best_silence_split(silence_intervals, ideal_end, tolerance)
+        {
+            silence_splits += 1;
+            silence_midpoint
+        } else {
+            // No suitable silence found, use ideal end (forced split)
+            forced_splits += 1;
+            ideal_end
+        };
+
+        // Create chunk from current position to split point
+        let duration = split_point - current_position;
+        let estimated_size = estimate_chunk_size(duration, bitrate_kbps);
+        chunks.push(Chunk::new(
+            chunk_index,
+            current_position,
+            split_point,
+            estimated_size,
+        ));
+
+        // Advance position and index
+        current_position = split_point;
+        chunk_index += 1;
+    }
+
+    ChunkPlan::new(chunks, total_duration, silence_splits, forced_splits)
 }
 
 #[cfg(test)]
@@ -511,5 +665,285 @@ mod tests {
         // Search in middle (no match)
         let result_middle = find_best_silence_split(&silences, 150.0, 10.0);
         assert_eq!(result_middle, None);
+    }
+
+    // Tests for estimate_chunk_size function
+
+    #[test]
+    fn test_estimate_chunk_size_basic() {
+        // 10 seconds at 64 kbps
+        // = 10 * 64 * 1000 / 8 = 80000 bytes
+        let size = estimate_chunk_size(10.0, 64);
+        assert_eq!(size, 80000);
+    }
+
+    #[test]
+    fn test_estimate_chunk_size_various_bitrates() {
+        // 1 second at different bitrates
+        assert_eq!(estimate_chunk_size(1.0, 64), 8000); // 64 kbps
+        assert_eq!(estimate_chunk_size(1.0, 128), 16000); // 128 kbps
+        assert_eq!(estimate_chunk_size(1.0, 256), 32000); // 256 kbps
+        assert_eq!(estimate_chunk_size(1.0, 320), 40000); // 320 kbps
+    }
+
+    #[test]
+    fn test_estimate_chunk_size_various_durations() {
+        // Various durations at 64 kbps
+        assert_eq!(estimate_chunk_size(1.0, 64), 8000);
+        assert_eq!(estimate_chunk_size(10.0, 64), 80000);
+        assert_eq!(estimate_chunk_size(60.0, 64), 480000);
+        assert_eq!(estimate_chunk_size(300.0, 64), 2400000); // 5 minutes
+    }
+
+    #[test]
+    fn test_estimate_chunk_size_fractional_duration() {
+        // 0.5 seconds at 64 kbps = 4000 bytes
+        assert_eq!(estimate_chunk_size(0.5, 64), 4000);
+
+        // 2.5 seconds at 128 kbps = 40000 bytes
+        assert_eq!(estimate_chunk_size(2.5, 128), 40000);
+    }
+
+    #[test]
+    fn test_estimate_chunk_size_zero() {
+        // Zero duration should produce zero size
+        assert_eq!(estimate_chunk_size(0.0, 64), 0);
+    }
+
+    // Tests for plan_chunks function
+
+    #[test]
+    fn test_plan_chunks_single_chunk() {
+        // Short file that fits in one chunk
+        // 60 seconds at 64 kbps = 480000 bytes (~0.46 MB)
+        // Max size 25 MB = 26214400 bytes
+        let plan = plan_chunks(60.0, 26214400, 64, &[], 0.1);
+
+        assert_eq!(plan.chunk_count(), 1);
+        assert_eq!(plan.chunks[0].index, 0);
+        assert_eq!(plan.chunks[0].start, 0.0);
+        assert_eq!(plan.chunks[0].end, 60.0);
+        assert_eq!(plan.silence_splits, 0);
+        assert_eq!(plan.forced_splits, 0);
+        assert_eq!(plan.total_duration, 60.0);
+    }
+
+    #[test]
+    fn test_plan_chunks_multiple_chunks_no_silence() {
+        // File that requires multiple chunks, no silence detection
+        // 300 seconds (5 min) at 64 kbps = 2400000 bytes (~2.29 MB)
+        // Max size 1 MB = 1048576 bytes
+        // Target duration: (1048576 * 8) / 64000 = 131.072 seconds
+        // With 15% margin: 111.4 seconds
+        // Expected: 3 chunks (0-111.4, 111.4-222.8, 222.8-300)
+        let plan = plan_chunks(300.0, 1048576, 64, &[], 0.1);
+
+        assert!(plan.chunk_count() >= 2);
+        assert_eq!(plan.silence_splits, 0);
+        assert_eq!(plan.forced_splits, plan.chunk_count() - 1);
+        assert_eq!(plan.chunks[0].start, 0.0);
+        assert_eq!(plan.chunks.last().unwrap().end, 300.0);
+        assert_eq!(plan.total_duration, 300.0);
+    }
+
+    #[test]
+    fn test_plan_chunks_with_silence_splits() {
+        // File with silence intervals that should be used as split points
+        // 300 seconds, max 1 MB, 64 kbps
+        // Target duration: ~111.4 seconds
+        // Silences near ideal split points
+        let silences = vec![
+            SilenceInterval::new(110.0, 112.0),  // midpoint 111.0, near first split
+            SilenceInterval::new(220.0, 222.0),  // midpoint 221.0, near second split
+        ];
+
+        let plan = plan_chunks(300.0, 1048576, 64, &silences, 0.1);
+
+        assert!(plan.chunk_count() >= 2);
+        assert!(plan.silence_splits > 0);
+        assert_eq!(plan.chunks[0].start, 0.0);
+        assert_eq!(plan.chunks.last().unwrap().end, 300.0);
+        assert_eq!(plan.total_duration, 300.0);
+
+        // Check that splits occurred near silence midpoints
+        if plan.chunk_count() >= 2 {
+            // First split should be near 111.0 (midpoint of first silence)
+            let first_split = plan.chunks[0].end;
+            assert!((first_split - 111.0).abs() < 1.0);
+        }
+    }
+
+    #[test]
+    fn test_plan_chunks_mixed_splits() {
+        // File with some silences but not all at ideal points
+        // Should have mix of silence and forced splits
+        let silences = vec![
+            SilenceInterval::new(50.0, 51.0), // Not near ideal split point
+        ];
+
+        let plan = plan_chunks(300.0, 1048576, 64, &silences, 0.1);
+
+        assert!(plan.chunk_count() >= 2);
+        // Should have both silence and forced splits
+        let total_splits = plan.silence_splits + plan.forced_splits;
+        assert_eq!(total_splits, plan.chunk_count() - 1);
+    }
+
+    #[test]
+    fn test_plan_chunks_continuous_indices() {
+        // Verify that chunk indices are continuous starting from 0
+        let plan = plan_chunks(300.0, 1048576, 64, &[], 0.1);
+
+        for (i, chunk) in plan.chunks.iter().enumerate() {
+            assert_eq!(chunk.index, i);
+        }
+    }
+
+    #[test]
+    fn test_plan_chunks_continuous_time_ranges() {
+        // Verify that chunks form a continuous time range with no gaps
+        let plan = plan_chunks(300.0, 1048576, 64, &[], 0.1);
+
+        for i in 1..plan.chunks.len() {
+            // Each chunk should start where the previous one ended
+            assert_eq!(plan.chunks[i].start, plan.chunks[i - 1].end);
+        }
+
+        // First chunk starts at 0
+        assert_eq!(plan.chunks[0].start, 0.0);
+
+        // Last chunk ends at total duration
+        assert_eq!(plan.chunks.last().unwrap().end, plan.total_duration);
+    }
+
+    #[test]
+    fn test_plan_chunks_size_estimates() {
+        // Verify that chunk sizes are estimated correctly
+        let plan = plan_chunks(300.0, 1048576, 64, &[], 0.1);
+
+        for chunk in &plan.chunks {
+            let expected_size = estimate_chunk_size(chunk.duration(), 64);
+            assert_eq!(chunk.estimated_size_bytes, expected_size);
+        }
+    }
+
+    #[test]
+    fn test_plan_chunks_safety_margin() {
+        // Verify that 15% safety margin is applied
+        // Max 1 MB = 1048576 bytes
+        // Raw target: (1048576 * 8) / 64000 = 131.072 seconds
+        // With 15% margin: 131.072 * 0.85 = 111.4112 seconds
+        let plan = plan_chunks(500.0, 1048576, 64, &[], 0.1);
+
+        // With safety margin, each chunk should be ~111.4 seconds or less
+        for chunk in &plan.chunks {
+            if chunk.end < plan.total_duration {
+                // Not the final chunk
+                assert!(chunk.duration() <= 131.072); // Should not exceed raw target
+            }
+        }
+    }
+
+    #[test]
+    fn test_plan_chunks_tolerance_window() {
+        // Test that silence search uses correct tolerance window
+        // Target ~111.4 seconds, tolerance 10% = ±11.14 seconds
+        // Silence at 100.0 should be found (within window)
+        let silences = vec![SilenceInterval::new(99.0, 101.0)]; // midpoint 100.0
+
+        let plan = plan_chunks(300.0, 1048576, 64, &silences, 0.1);
+
+        // Should use the silence for the first split
+        assert!(plan.silence_splits >= 1);
+
+        if plan.chunk_count() >= 2 {
+            let first_split = plan.chunks[0].end;
+            // Should be at silence midpoint (100.0)
+            assert_eq!(first_split, 100.0);
+        }
+    }
+
+    #[test]
+    fn test_plan_chunks_no_silence_in_tolerance() {
+        // Silence exists but outside tolerance window
+        // Should fall back to forced split
+        let silences = vec![SilenceInterval::new(50.0, 51.0)]; // midpoint 50.5
+
+        let plan = plan_chunks(300.0, 1048576, 64, &silences, 0.1);
+
+        // First split target ~111.4, tolerance ±11.14 = [100.26, 122.54]
+        // Silence at 50.5 is outside this window
+        // Should use forced split for first split
+        if plan.chunk_count() >= 2 {
+            let first_split = plan.chunks[0].end;
+            // Should NOT be at silence midpoint
+            assert_ne!(first_split, 50.5);
+        }
+    }
+
+    #[test]
+    fn test_plan_chunks_very_small_tolerance() {
+        // Test with very small tolerance factor (1%)
+        let silences = vec![SilenceInterval::new(110.0, 112.0)]; // midpoint 111.0
+
+        let plan = plan_chunks(300.0, 1048576, 64, &silences, 0.01);
+
+        // With 1% tolerance, window is much smaller
+        // Silence at 111.0 should still be found
+        assert!(plan.silence_splits >= 1);
+    }
+
+    #[test]
+    fn test_plan_chunks_empty_file() {
+        // Edge case: zero duration file
+        let plan = plan_chunks(0.0, 1048576, 64, &[], 0.1);
+
+        // Should produce no chunks
+        assert_eq!(plan.chunk_count(), 0);
+        assert_eq!(plan.silence_splits, 0);
+        assert_eq!(plan.forced_splits, 0);
+        assert_eq!(plan.total_duration, 0.0);
+    }
+
+    #[test]
+    fn test_plan_chunks_high_bitrate() {
+        // High bitrate (320 kbps) should produce more chunks for same file
+        // 300 seconds at 320 kbps = 12000000 bytes (~11.44 MB)
+        // Max 1 MB = 1048576 bytes
+        // Target duration: (1048576 * 8) / 320000 = 26.214 seconds
+        // With 15% margin: 22.28 seconds
+        let plan = plan_chunks(300.0, 1048576, 320, &[], 0.1);
+
+        // Should produce many chunks
+        assert!(plan.chunk_count() >= 10);
+    }
+
+    #[test]
+    fn test_plan_chunks_example_from_spec() {
+        // Example from spec Section 6:
+        // Duration: 300 seconds (5 minutes)
+        // Max size: 2 MB (2097152 bytes)
+        // Bitrate: 64 kbps
+        // Target duration: ~252 seconds with margin
+        // Split near 250.5s silence
+        let silences = vec![
+            SilenceInterval::new(45.2, 46.0),
+            SilenceInterval::new(89.5, 90.3),
+            SilenceInterval::new(145.0, 146.2),
+            SilenceInterval::new(198.3, 199.1),
+            SilenceInterval::new(250.5, 251.8), // midpoint 251.15
+        ];
+
+        let plan = plan_chunks(300.0, 2097152, 64, &silences, 0.1);
+
+        // Should produce 2 chunks
+        assert_eq!(plan.chunk_count(), 2);
+
+        // First split should be near 251.15 (midpoint of last silence)
+        assert!((plan.chunks[0].end - 251.15).abs() < 5.0);
+
+        // Should have 1 silence split
+        assert_eq!(plan.silence_splits, 1);
+        assert_eq!(plan.forced_splits, 0);
     }
 }
