@@ -57,6 +57,10 @@ pub struct Cli {
     /// Overwrite output directory if it exists
     #[arg(long)]
     pub overwrite: bool,
+
+    /// Preview chunks without creating files
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 /// Available subcommands.
@@ -111,6 +115,10 @@ pub struct SplitArgs {
     /// Overwrite output directory if it exists
     #[arg(long)]
     pub overwrite: bool,
+
+    /// Preview chunks without creating files
+    #[arg(long)]
+    pub dry_run: bool,
 }
 
 /// Arguments for the upgrade subcommand.
@@ -144,6 +152,7 @@ impl Cli {
                         no_silence_detection: self.no_silence_detection,
                         verbose: self.verbose,
                         overwrite: self.overwrite,
+                        dry_run: self.dry_run,
                     })
                 })
             }
@@ -180,6 +189,7 @@ mod tests {
                 assert!(!args.no_silence_detection);
                 assert!(!args.verbose);
                 assert!(!args.overwrite);
+                assert!(!args.dry_run);
             }
             _ => panic!("Expected Split command"),
         }
@@ -306,6 +316,43 @@ mod tests {
                 }
                 _ => panic!("Expected Split command"),
             }
+        }
+    }
+
+    #[test]
+    fn test_cli_dry_run_flag() {
+        // Test --dry-run flag (backward compat)
+        let cli = Cli::try_parse_from(&[
+            "carve",
+            "video.mp4",
+            "--dry-run",
+        ]).unwrap();
+        let cmd = cli.resolve_command().unwrap();
+
+        match cmd {
+            Command::Split(args) => {
+                assert!(args.dry_run);
+            }
+            _ => panic!("Expected Split command"),
+        }
+    }
+
+    #[test]
+    fn test_cli_split_subcommand_dry_run() {
+        // Test --dry-run flag with split subcommand
+        let cli = Cli::try_parse_from(&[
+            "carve",
+            "split",
+            "video.mp4",
+            "--dry-run",
+        ]).unwrap();
+        let cmd = cli.resolve_command().unwrap();
+
+        match cmd {
+            Command::Split(args) => {
+                assert!(args.dry_run);
+            }
+            _ => panic!("Expected Split command"),
         }
     }
 }

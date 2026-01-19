@@ -210,4 +210,4 @@ carve video.mp4 --verbose
 ## 7. Open Questions
 
 - [ ] Should we support reading from stdin for piping?
-- [ ] Should we add a `--dry-run` flag to preview chunks without creating files?
+- [x] Should we add a `--dry-run` flag to preview chunks without creating files? **Implemented in Task 14.1**

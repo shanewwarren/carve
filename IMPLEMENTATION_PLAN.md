@@ -297,7 +297,7 @@ These are features from the original specs' "Open Questions" sections. They are 
 - [x] Task 13.5: Create README.md with installation docs
 
 ### Phase 4: Optional Enhancements (Priority 14)
-- [ ] Task 14.1: `--dry-run` flag (optional)
+- [x] Task 14.1: `--dry-run` flag (optional)
 - [ ] Task 14.2: Integration tests (optional)
 
 **Total Remaining Tasks:** 4 (excluding optional enhancements)
@@ -431,8 +431,8 @@ These are features from the original specs' "Open Questions" sections. They are 
 
 | Module | Test Count | Status |
 |--------|------------|--------|
-| cli.rs | 10 tests | ✅ All passing |
-| config.rs | 18 tests | ✅ All passing |
+| cli.rs | 12 tests | ✅ All passing |
+| config.rs | 19 tests | ✅ All passing |
 | error.rs | - | (no tests, type definitions only) |
 | ingestion/mod.rs | 14 tests | ✅ All passing |
 | silence/mod.rs | 30 tests | ✅ All passing |
@@ -441,7 +441,7 @@ These are features from the original specs' "Open Questions" sections. They are 
 | output/mod.rs | 44 tests | ✅ All passing |
 | main.rs | - | (integration via other modules) |
 | upgrade/ | 14 tests | ✅ All passing |
-| **Total** | **228 tests** | **All passing** |
+| **Total** | **231 tests** | **All passing** |
 
 ---
 

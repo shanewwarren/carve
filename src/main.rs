@@ -232,6 +232,12 @@ fn run_pipeline(config: &Config) -> Result<()> {
         return Ok(());
     }
 
+    // Dry-run mode: print chunk plan preview without creating files
+    if config.dry_run {
+        print_dry_run_preview(&chunk_plan, config);
+        return Ok(());
+    }
+
     // Stage 5: Prepare output directory
     if config.verbose {
         println!("Preparing output directory: {}", config.output.display());
@@ -474,4 +480,64 @@ fn print_summary(manifest: &Manifest, output_dir: &std::path::Path, verbose: boo
 
     println!("  Output: {}", output_dir.display());
     println!("  Manifest: {}/manifest.json", output_dir.display());
+}
+
+/// Prints a preview of the chunk plan in dry-run mode.
+fn print_dry_run_preview(chunk_plan: &planning::ChunkPlan, config: &Config) {
+    println!();
+    println!("=== DRY RUN - No files will be created ===");
+    println!();
+    println!("Chunk Plan Preview:");
+    println!("  Total chunks: {}", chunk_plan.chunk_count());
+    println!("  Silence splits: {}", chunk_plan.silence_splits);
+    println!("  Forced splits: {}", chunk_plan.forced_splits);
+    println!("  Output format: {}", config.format);
+    println!("  Output directory: {}", config.output.display());
+    println!();
+
+    // Calculate total estimated size
+    let total_estimated_bytes: u64 = chunk_plan
+        .chunks
+        .iter()
+        .map(|c| c.estimated_size_bytes)
+        .sum();
+
+    println!("Chunks:");
+    let mut silence_split_budget = chunk_plan.silence_splits;
+    for (i, chunk) in chunk_plan.chunks.iter().enumerate() {
+        // Determine split type (same logic as build_manifest)
+        let split_type = if i == 0 {
+            "start"
+        } else if silence_split_budget > 0 {
+            silence_split_budget -= 1;
+            "silence"
+        } else {
+            "forced"
+        };
+
+        let filename = format!("chunk_{:03}.{}", i + 1, config.format.extension());
+        println!(
+            "  [{:3}] {} | {:.2}s - {:.2}s | duration: {:.2}s | ~{:.2} MB | split: {}",
+            i + 1,
+            filename,
+            chunk.start,
+            chunk.end,
+            chunk.duration(),
+            chunk.estimated_size_bytes as f64 / 1_000_000.0,
+            split_type
+        );
+    }
+
+    println!();
+    println!("Summary:");
+    println!(
+        "  Total estimated size: {:.2} MB",
+        total_estimated_bytes as f64 / 1_000_000.0
+    );
+    println!(
+        "  Max chunk size limit: {} MB",
+        config.max_chunk_bytes / 1_000_000
+    );
+    println!();
+    println!("Run without --dry-run to create these files.");
 }
