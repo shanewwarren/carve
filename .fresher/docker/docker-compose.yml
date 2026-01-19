@@ -1,33 +1,32 @@
 # Fresher Docker Compose Configuration
-# For CLI-only workflow (without VS Code devcontainers)
+# Auto-generated - do not edit manually
 #
-# Usage:
-#   docker compose -f .fresher/docker/docker-compose.yml run --rm fresher
+# Usage (automatic):
+#   fresher plan  # or fresher build
+#
+# Usage (manual):
+#   docker compose -f .fresher/docker/docker-compose.yml run --rm fresher fresher plan
 
 services:
   fresher:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: fresher-${FRESHER_MODE:-loop}
+    image: fresher-dev:3769dcb1
 
-    # Interactive mode
+    # Interactive mode for streaming output
     stdin_open: true
     tty: true
 
     # Resource limits
-    mem_limit: ${FRESHER_DOCKER_MEMORY:-4g}
-    cpus: ${FRESHER_DOCKER_CPUS:-2}
+    mem_limit: 4g
+    cpus: 2
 
     # Volume mounts
     volumes:
       - ${PWD}:/workspace
-      - fresher-claude-config:/home/node/.claude
+      # Mount Claude config directory (needs write access for debug logs)
+      - ${HOME}/.claude:/home/node/.claude
 
     # Environment
     environment:
-      - FRESHER_MODE=${FRESHER_MODE:-planning}
-      - FRESHER_MAX_ITERATIONS=${FRESHER_MAX_ITERATIONS:-0}
       - FRESHER_IN_DOCKER=true
       - DEVCONTAINER=true
       # For API key users, set ANTHROPIC_API_KEY in your environment
@@ -36,8 +35,5 @@ services:
     # Working directory
     working_dir: /workspace
 
-    # Run fresher
-    command: /workspace/.fresher/run.sh
-
-volumes:
-  fresher-claude-config:
+    # Clear default entrypoint (node image defaults to 'node')
+    entrypoint: ""
