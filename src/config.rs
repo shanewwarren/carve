@@ -1,6 +1,6 @@
 // Validated configuration
 
-use crate::cli::Args;
+use crate::cli::SplitArgs;
 use crate::error::{CarveError, Result};
 use std::fmt;
 use std::path::PathBuf;
@@ -109,9 +109,9 @@ pub struct Config {
 }
 
 impl Config {
-    /// Create and validate a Config from CLI Args
+    /// Create and validate a Config from CLI SplitArgs
     #[allow(dead_code)] // Will be used in subsequent tasks
-    pub fn from_args(args: Args) -> Result<Self> {
+    pub fn from_args(args: SplitArgs) -> Result<Self> {
         // Validate input file exists
         if !args.input.exists() {
             return Err(CarveError::InputFileNotFound(args.input));
@@ -193,7 +193,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let input_path = create_test_file(&temp_dir, "video.mp4");
 
-        let args = Args {
+        let args = SplitArgs {
             input: input_path.clone(),
             output: None,
             max_size: 25,
@@ -226,7 +226,7 @@ mod tests {
         let input_path = create_test_file(&temp_dir, "video.mp4");
         let output_path = temp_dir.path().join("custom_output");
 
-        let args = Args {
+        let args = SplitArgs {
             input: input_path.clone(),
             output: Some(output_path.clone()),
             max_size: 25,
@@ -248,7 +248,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let input_path = create_test_file(&temp_dir, "video.mp4");
 
-        let args = Args {
+        let args = SplitArgs {
             input: input_path,
             output: None,
             max_size: 25,
@@ -270,7 +270,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let input_path = create_test_file(&temp_dir, "video.mp4");
 
-        let args = Args {
+        let args = SplitArgs {
             input: input_path,
             output: None,
             max_size: 25,
@@ -292,7 +292,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let input_path = create_test_file(&temp_dir, "video.mp4");
 
-        let args = Args {
+        let args = SplitArgs {
             input: input_path,
             output: None,
             max_size: 25,
@@ -324,7 +324,7 @@ mod tests {
         ];
 
         for (format_str, expected_format, expected_bitrate) in formats {
-            let args = Args {
+            let args = SplitArgs {
                 input: input_path.clone(),
                 output: None,
                 max_size: 25,
@@ -345,7 +345,7 @@ mod tests {
 
     #[test]
     fn test_config_input_not_found() {
-        let args = Args {
+        let args = SplitArgs {
             input: PathBuf::from("/nonexistent/file.mp4"),
             output: None,
             max_size: 25,
@@ -367,7 +367,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let input_path = create_test_file(&temp_dir, "video.mp4");
 
-        let args = Args {
+        let args = SplitArgs {
             input: input_path,
             output: None,
             max_size: 0,
@@ -389,7 +389,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let input_path = create_test_file(&temp_dir, "video.mp4");
 
-        let args = Args {
+        let args = SplitArgs {
             input: input_path,
             output: None,
             max_size: 501,
@@ -411,7 +411,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let input_path = create_test_file(&temp_dir, "video.mp4");
 
-        let args = Args {
+        let args = SplitArgs {
             input: input_path,
             output: None,
             max_size: 25,
@@ -433,7 +433,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let input_path = create_test_file(&temp_dir, "video.mp4");
 
-        let args = Args {
+        let args = SplitArgs {
             input: input_path,
             output: None,
             max_size: 25,
@@ -455,7 +455,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let input_path = create_test_file(&temp_dir, "video.mp4");
 
-        let args = Args {
+        let args = SplitArgs {
             input: input_path,
             output: None,
             max_size: 25,
@@ -482,7 +482,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let input_path = create_test_file(&temp_dir, "video.mp4");
 
-        let args = Args {
+        let args = SplitArgs {
             input: input_path,
             output: None,
             max_size: 25,
@@ -509,7 +509,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let input_path = create_test_file(&temp_dir, "video.mp4");
 
-        let args = Args {
+        let args = SplitArgs {
             input: input_path,
             output: None,
             max_size: 25,

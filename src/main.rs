@@ -9,7 +9,7 @@ mod silence;
 mod upgrade;
 
 use clap::Parser;
-use cli::Args;
+use cli::{Cli, Command};
 use config::Config;
 use error::Result;
 use extraction::extract_all_chunks;
@@ -22,22 +22,97 @@ use silence::SilenceDetector;
 
 fn main() {
     // Parse command-line arguments
-    let args = Args::parse();
+    let cli = Cli::parse();
 
-    // Validate arguments and create configuration
-    let config = match Config::from_args(args) {
-        Ok(config) => config,
-        Err(e) => {
-            eprintln!("Error: {}", e);
+    // Resolve the command (handles backward compatibility)
+    match cli.resolve_command() {
+        Some(Command::Split(args)) => {
+            // Split command: validate and run the processing pipeline
+            let config = match Config::from_args(args) {
+                Ok(config) => config,
+                Err(e) => {
+                    eprintln!("Error: {}", e);
+                    std::process::exit(1);
+                }
+            };
+
+            if let Err(e) = run_pipeline(&config) {
+                eprintln!("Error: {}", e);
+                std::process::exit(1);
+            }
+        }
+        Some(Command::Upgrade(args)) => {
+            // Upgrade command: check for and install updates
+            if let Err(e) = run_upgrade(args.check) {
+                eprintln!("Error: {}", e);
+                std::process::exit(1);
+            }
+        }
+        None => {
+            // No command and no input file - show help
+            eprintln!("No input file specified.");
+            eprintln!();
+            eprintln!("Usage: carve <INPUT> [OPTIONS]");
+            eprintln!("       carve split <INPUT> [OPTIONS]");
+            eprintln!("       carve upgrade [--check]");
+            eprintln!();
+            eprintln!("For more information, try '--help'.");
             std::process::exit(1);
         }
-    };
-
-    // Run the processing pipeline
-    if let Err(e) = run_pipeline(&config) {
-        eprintln!("Error: {}", e);
-        std::process::exit(1);
     }
+}
+
+/// Runs the upgrade command.
+///
+/// If `check_only` is true, only displays version information.
+/// Otherwise, downloads and installs the latest version.
+fn run_upgrade(check_only: bool) -> Result<()> {
+    // Check for updates
+    let info = upgrade::check_for_update()?;
+
+    if check_only {
+        // Just display version information
+        info.print_check_result();
+        return Ok(());
+    }
+
+    // Display version comparison
+    println!("Current version: v{}", info.current_version);
+    println!("Latest version:  v{}", info.latest_version);
+
+    if !info.is_update_available {
+        if info.current_version > info.latest_version {
+            println!("You're running a development version ahead of the latest release.");
+        } else {
+            println!("You're already running the latest version.");
+        }
+        return Ok(());
+    }
+
+    // Get the download URL
+    let download_url = info.download_url.ok_or_else(|| {
+        let target = upgrade::get_platform_target();
+        error::CarveError::UpgradeNoBinary {
+            os: target.clone(),
+            arch: target,
+        }
+    })?;
+
+    println!();
+    println!("Downloading...");
+
+    // Download and extract the new binary
+    let new_binary = upgrade::download_and_extract(&download_url)?;
+
+    println!("Installing...");
+
+    // Replace the current binary
+    upgrade::replace_binary(&new_binary)?;
+
+    println!();
+    println!("Successfully upgraded to v{}!", info.latest_version);
+
+    Ok(())
 }
 
 /// Main processing pipeline that orchestrates all stages of carve.

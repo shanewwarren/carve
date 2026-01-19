@@ -29,17 +29,17 @@ The core audio/video splitting functionality is fully implemented. The distribut
 | Audio Extraction | Complete | ✅ Complete | None |
 | Output Management | Complete | ✅ Complete | None |
 
-### Distribution & Updates (Not Started)
+### Distribution & Updates (In Progress)
 
 | Component | Spec Status | Implementation Status | Gaps |
 |-----------|-------------|----------------------|------|
-| Release Workflow | Planned | ❌ Not Started | Full implementation needed |
-| Self-Update | Planned | ❌ Not Started | Full implementation needed |
+| Release Workflow | Planned | 🟡 Partial | End-to-end testing needed |
+| Self-Update | Planned | ✅ Complete | None |
 | Installation | Planned | ❌ Not Started | Full implementation needed |
 
 **Specifications Analyzed:** 9 total
 - 6 Core Feature specs - All fully implemented
-- 3 Distribution specs - None implemented
+- 3 Distribution specs - 1 complete, 1 partial, 1 not started
 
 **Total Gaps Identified:** 3 major feature sets (Release Workflow, Self-Update, Installation)
 
@@ -286,8 +286,8 @@ These are features from the original specs' "Open Questions" sections. They are 
 - [x] Task 12.3: Implement version checking (`--check`)
 - [x] Task 12.4: Implement binary download and extraction
 - [x] Task 12.5: Implement atomic binary replacement
-- [ ] Task 12.6: Refactor CLI to subcommands
-- [ ] Task 12.7: Add error handling and user feedback
+- [x] Task 12.6: Refactor CLI to subcommands
+- [x] Task 12.7: Add error handling and user feedback
 
 ### Phase 3: Installation (Priority 13)
 - [ ] Task 13.1: Create install.sh script
@@ -300,7 +300,7 @@ These are features from the original specs' "Open Questions" sections. They are 
 - [ ] Task 14.1: `--dry-run` flag (optional)
 - [ ] Task 14.2: Integration tests (optional)
 
-**Total Remaining Tasks:** 13 (excluding optional enhancements)
+**Total Remaining Tasks:** 6 (excluding optional enhancements)
 
 ---
 
@@ -403,16 +403,16 @@ These are features from the original specs' "Open Questions" sections. They are 
 | GitHub Release creation | ❌ Not Implemented |
 | Auto-generated release notes | ❌ Not Implemented |
 
-#### self-update.md 🟡 (Partial)
+#### self-update.md ✅
 | Feature | Status |
 |---------|--------|
-| `carve upgrade` command | ❌ Not Wired (CLI refactor needed) |
-| `carve upgrade --check` flag | ❌ Not Wired (CLI refactor needed) |
+| `carve upgrade` command | ✅ Implemented |
+| `carve upgrade --check` flag | ✅ Implemented |
 | GitHub API integration | ✅ Implemented |
 | Platform detection | ✅ Implemented |
 | Binary download/extraction | ✅ Implemented |
 | Atomic binary replacement | ✅ Implemented |
-| CLI subcommand structure | ❌ Not Implemented |
+| CLI subcommand structure | ✅ Implemented |
 | UpgradeError types | ✅ Implemented |
 
 #### installation.md ❌
@@ -431,7 +431,7 @@ These are features from the original specs' "Open Questions" sections. They are 
 
 | Module | Test Count | Status |
 |--------|------------|--------|
-| cli.rs | 6 tests | ✅ All passing |
+| cli.rs | 10 tests | ✅ All passing |
 | config.rs | 18 tests | ✅ All passing |
 | error.rs | - | (no tests, type definitions only) |
 | ingestion/mod.rs | 14 tests | ✅ All passing |
@@ -441,7 +441,7 @@ These are features from the original specs' "Open Questions" sections. They are 
 | output/mod.rs | 44 tests | ✅ All passing |
 | main.rs | - | (integration via other modules) |
 | upgrade/ | 14 tests | ✅ All passing |
-| **Total** | **225 tests** | **All passing** |
+| **Total** | **228 tests** | **All passing** |
 
 ---
 
