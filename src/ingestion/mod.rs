@@ -60,7 +60,7 @@ impl MediaInfo {
             .streams
             .iter()
             .find(|s| s.codec_type.as_deref() == Some("audio"))
-            .ok_or(CarveError::NoAudioStream)?;
+            .ok_or_else(|| CarveError::NoAudioStream(input_path.to_path_buf()))?;
 
         // Extract duration from format section
         let duration_str = probe_data
@@ -75,9 +75,10 @@ impl MediaInfo {
 
         // Validate duration
         if duration_secs <= 0.0 {
-            return Err(CarveError::InvalidMediaFile(
-                "Media duration must be greater than 0".to_string(),
-            ));
+            return Err(CarveError::InvalidMediaFile {
+                path: input_path.to_path_buf(),
+                reason: "Media duration must be greater than 0".to_string(),
+            });
         }
 
         // Extract audio codec
@@ -97,9 +98,10 @@ impl MediaInfo {
 
         // Validate sample rate
         if sample_rate == 0 {
-            return Err(CarveError::InvalidMediaFile(
-                "Sample rate must be greater than 0".to_string(),
-            ));
+            return Err(CarveError::InvalidMediaFile {
+                path: input_path.to_path_buf(),
+                reason: "Sample rate must be greater than 0".to_string(),
+            });
         }
 
         // Extract channels
@@ -371,7 +373,7 @@ mod tests {
         let path = Path::new("test.mp4");
         let result = MediaInfo::from_ffprobe_json(path, json);
 
-        assert!(matches!(result, Err(CarveError::NoAudioStream)));
+        assert!(matches!(result, Err(CarveError::NoAudioStream(ref p)) if p == path));
     }
 
     #[test]
@@ -426,8 +428,9 @@ mod tests {
 
         assert!(result.is_err());
         match result {
-            Err(CarveError::InvalidMediaFile(msg)) => {
-                assert!(msg.contains("duration must be greater than 0"));
+            Err(CarveError::InvalidMediaFile { path: ref p, reason }) => {
+                assert_eq!(p, path);
+                assert!(reason.contains("duration must be greater than 0"));
             }
             _ => panic!("Expected InvalidMediaFile error"),
         }
@@ -456,8 +459,9 @@ mod tests {
 
         assert!(result.is_err());
         match result {
-            Err(CarveError::InvalidMediaFile(msg)) => {
-                assert!(msg.contains("Sample rate must be greater than 0"));
+            Err(CarveError::InvalidMediaFile { path: ref p, reason }) => {
+                assert_eq!(p, path);
+                assert!(reason.contains("Sample rate must be greater than 0"));
             }
             _ => panic!("Expected InvalidMediaFile error"),
         }

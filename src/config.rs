@@ -132,7 +132,7 @@ impl Config {
 
         // Parse format string to AudioFormat enum
         let format = args.format.parse::<AudioFormat>()
-            .map_err(|_| CarveError::UnsupportedFormat)?;
+            .map_err(|_| CarveError::UnsupportedFormat(args.format.clone()))?;
 
         // Determine bitrate: use provided or format default
         let bitrate_kbps = args.bitrate.unwrap_or_else(|| {
@@ -484,7 +484,7 @@ mod tests {
         };
 
         let result = Config::from_args(args);
-        assert!(matches!(result, Err(CarveError::UnsupportedFormat)));
+        assert!(matches!(result, Err(CarveError::UnsupportedFormat(ref s)) if s == "invalid"));
     }
 
     #[test]

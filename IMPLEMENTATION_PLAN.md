@@ -1,9 +1,9 @@
 # Implementation Plan
 
 **Generated:** 2026-01-18
-**Updated:** 2026-01-19 (Task 8.3 complete)
+**Updated:** 2026-01-19 (Task 9.1 complete)
 **Based on:** specs/*.md
-**Status:** Priority 1-8 complete (Integration complete), Priority 9 remaining
+**Status:** Priority 1-8 complete (Integration complete), Priority 9 in progress (1 of 3 complete)
 
 ## Overview
 
@@ -27,9 +27,9 @@ The Carve project has comprehensive specifications and a minimal project skeleto
 | Audio Extraction | Complete | ✅ Complete | None |
 | Output Management | Complete | ✅ Complete | None |
 
-**Total Gaps Identified:** 6 major components, 28 specific tasks (25 complete, 3 remaining)
+**Total Gaps Identified:** 6 major components, 28 specific tasks (26 complete, 2 remaining)
 
-**Completion Status:** 89% (25 of 28 tasks complete)
+**Completion Status:** 93% (26 of 28 tasks complete)
 
 ---
 
@@ -443,7 +443,8 @@ Wire everything together into working pipeline.
 
 Final refinements for production quality.
 
-### 9.1 Add comprehensive input validation messages
+### 9.1 Add comprehensive input validation messages ✅
+- **Status:** COMPLETE
 - **Refs:** specs/cli-interface.md, specs/video-ingestion.md
 - **Dependencies:** 2.3, 3.3
 - **Complexity:** low
@@ -488,7 +489,7 @@ Final refinements for production quality.
 **Polish (Priority 9):** ~3 tasks
 - Validation messages, error handling, tests
 
-**Total:** 28 tasks (1 complete, 27 remaining)
+**Total:** 28 tasks (26 complete, 2 remaining)
 
 ---
 
@@ -1224,3 +1225,25 @@ Final refinements for production quality.
   - cargo test: ✅ (204/206 tests pass - same 2 pre-existing failures)
   - cargo clippy -- -D warnings: ✅
 - Priority 8 (Integration) is now complete
+
+### 2026-01-19: Task 9.1 Complete ✅
+- Enhanced error messages to be more user-friendly with context:
+  - `UnsupportedFormat` now includes the invalid format string and lists valid formats
+    - Before: "Input file format not supported"
+    - After: "Unsupported audio format: 'xyz'. Valid formats are: mp3, m4a, wav, flac, ogg, webm"
+  - `NoAudioStream` now includes the file path
+    - Before: "No audio stream found"
+    - After: "No audio stream found in: /path/to/file"
+  - `InvalidMediaFile` now includes both file path and reason
+    - Before: "Invalid media file: reason"
+    - After: "Invalid media file '/path/to/file': reason"
+- Updated error types in src/error.rs:
+  - Changed `UnsupportedFormat` from unit variant to `UnsupportedFormat(String)`
+  - Changed `NoAudioStream` from unit variant to `NoAudioStream(PathBuf)`
+  - Changed `InvalidMediaFile(String)` to `InvalidMediaFile { path: PathBuf, reason: String }`
+- Updated usages in src/config.rs and src/ingestion/mod.rs to pass context
+- Updated tests to match new error type signatures
+- All validation passed:
+  - cargo build: ✅
+  - cargo test: ✅ (204/206 tests pass - same 2 pre-existing failures)
+  - cargo clippy -- -D warnings: ✅

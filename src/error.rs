@@ -10,8 +10,8 @@ pub enum CarveError {
     #[error("Input file not found: {0}")]
     InputFileNotFound(PathBuf),
 
-    #[error("Input file format not supported")]
-    UnsupportedFormat,
+    #[error("Unsupported audio format: '{0}'. Valid formats are: mp3, m4a, wav, flac, ogg, webm")]
+    UnsupportedFormat(String),
 
     #[error("max-size must be between 1 and 500 MB, got {0}")]
     InvalidMaxSize(u32),
@@ -35,11 +35,11 @@ pub enum CarveError {
     #[error("Failed to parse ffprobe output: {0}")]
     FfprobeParsingFailed(String),
 
-    #[error("No audio stream found")]
-    NoAudioStream,
+    #[error("No audio stream found in: {0}")]
+    NoAudioStream(PathBuf),
 
-    #[error("Invalid media file: {0}")]
-    InvalidMediaFile(String),
+    #[error("Invalid media file '{path}': {reason}")]
+    InvalidMediaFile { path: PathBuf, reason: String },
 
     #[error("Invalid duration metadata: duration must be > 0, got {0}")]
     InvalidDuration(f64),
