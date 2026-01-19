@@ -1,6 +1,7 @@
 // Silence detection with silencedetect
 
 use crate::error::Result;
+use regex::Regex;
 use std::path::Path;
 use std::process::Command;
 
@@ -62,6 +63,93 @@ pub fn run_silence_detection(
     }
 
     Ok(stderr)
+}
+
+/// Parse silence intervals from ffmpeg silencedetect output
+///
+/// This function takes the raw stderr output from ffmpeg's silencedetect filter
+/// and extracts silence intervals by matching start/end timestamp pairs.
+///
+/// # Arguments
+/// * `stderr` - Raw stderr output from ffmpeg silencedetect
+///
+/// # Returns
+/// A vector of SilenceInterval structs representing all detected silence periods
+///
+/// # Errors
+/// - `CarveError::SilenceParsingFailed` if the output format is invalid
+///
+/// # Example
+/// ```text
+/// [silencedetect @ 0x...] silence_start: 10.5
+/// [silencedetect @ 0x...] silence_end: 11.2 | silence_duration: 0.7
+/// [silencedetect @ 0x...] silence_start: 45.3
+/// [silencedetect @ 0x...] silence_end: 46.1 | silence_duration: 0.8
+/// ```
+/// This would produce two SilenceInterval objects: (10.5, 11.2) and (45.3, 46.1)
+#[allow(dead_code)] // Will be used in subsequent tasks
+pub fn parse_silence_intervals(stderr: &str) -> Result<Vec<SilenceInterval>> {
+    // Regex patterns for matching silence_start and silence_end
+    let start_regex = Regex::new(r"silence_start:\s*(\d+\.?\d*)").unwrap();
+    let end_regex = Regex::new(r"silence_end:\s*(\d+\.?\d*)").unwrap();
+
+    // Extract all start timestamps
+    let mut starts: Vec<f64> = Vec::new();
+    for cap in start_regex.captures_iter(stderr) {
+        if let Some(timestamp_str) = cap.get(1) {
+            let timestamp = timestamp_str
+                .as_str()
+                .parse::<f64>()
+                .map_err(|e| {
+                    crate::error::CarveError::SilenceParsingFailed(format!(
+                        "Failed to parse silence_start timestamp: {}",
+                        e
+                    ))
+                })?;
+            starts.push(timestamp);
+        }
+    }
+
+    // Extract all end timestamps
+    let mut ends: Vec<f64> = Vec::new();
+    for cap in end_regex.captures_iter(stderr) {
+        if let Some(timestamp_str) = cap.get(1) {
+            let timestamp = timestamp_str
+                .as_str()
+                .parse::<f64>()
+                .map_err(|e| {
+                    crate::error::CarveError::SilenceParsingFailed(format!(
+                        "Failed to parse silence_end timestamp: {}",
+                        e
+                    ))
+                })?;
+            ends.push(timestamp);
+        }
+    }
+
+    // Pair starts with ends sequentially
+    let mut intervals = Vec::new();
+
+    // Handle case where silence continues to the end (more starts than ends)
+    // In this case, the last start doesn't have a corresponding end, so we skip it
+    let pair_count = starts.len().min(ends.len());
+
+    for i in 0..pair_count {
+        let start = starts[i];
+        let end = ends[i];
+
+        // Validate that end > start
+        if end < start {
+            return Err(crate::error::CarveError::SilenceParsingFailed(format!(
+                "Invalid silence interval: end ({}) is before start ({})",
+                end, start
+            )));
+        }
+
+        intervals.push(SilenceInterval::new(start, end));
+    }
+
+    Ok(intervals)
 }
 
 /// Represents an interval of silence in an audio/video file
@@ -281,6 +369,221 @@ mod tests {
                 error_msg.to_lowercase().contains("detection") ||
                 error_msg.to_lowercase().contains("silence")
             );
+        }
+    }
+
+    // Tests for parse_silence_intervals
+
+    #[test]
+    fn test_parse_silence_intervals_valid() {
+        // Test parsing of valid silence detection output
+        let stderr = r#"
+[silencedetect @ 0x7f8b1c000000] silence_start: 10.5
+[silencedetect @ 0x7f8b1c000000] silence_end: 11.2 | silence_duration: 0.7
+[silencedetect @ 0x7f8b1c000000] silence_start: 45.3
+[silencedetect @ 0x7f8b1c000000] silence_end: 46.1 | silence_duration: 0.8
+"#;
+
+        let intervals = parse_silence_intervals(stderr).unwrap();
+        assert_eq!(intervals.len(), 2);
+
+        assert_eq!(intervals[0].start, 10.5);
+        assert_eq!(intervals[0].end, 11.2);
+
+        assert_eq!(intervals[1].start, 45.3);
+        assert_eq!(intervals[1].end, 46.1);
+    }
+
+    #[test]
+    fn test_parse_silence_intervals_no_silence() {
+        // Test with output that has no silence detected
+        let stderr = r#"
+ffmpeg version 4.4.2 Copyright (c) 2000-2021 the FFmpeg developers
+built with Apple clang version 13.0.0
+configuration: --enable-gpl
+libavutil      56. 70.100 / 56. 70.100
+"#;
+
+        let intervals = parse_silence_intervals(stderr).unwrap();
+        assert_eq!(intervals.len(), 0);
+    }
+
+    #[test]
+    fn test_parse_silence_intervals_empty_string() {
+        // Test with empty string
+        let stderr = "";
+
+        let intervals = parse_silence_intervals(stderr).unwrap();
+        assert_eq!(intervals.len(), 0);
+    }
+
+    #[test]
+    fn test_parse_silence_intervals_single_interval() {
+        // Test with a single silence interval
+        let stderr = r#"
+[silencedetect @ 0x7f8b1c000000] silence_start: 5.0
+[silencedetect @ 0x7f8b1c000000] silence_end: 7.5 | silence_duration: 2.5
+"#;
+
+        let intervals = parse_silence_intervals(stderr).unwrap();
+        assert_eq!(intervals.len(), 1);
+        assert_eq!(intervals[0].start, 5.0);
+        assert_eq!(intervals[0].end, 7.5);
+    }
+
+    #[test]
+    fn test_parse_silence_intervals_integer_timestamps() {
+        // Test with integer timestamps (no decimal point)
+        let stderr = r#"
+[silencedetect @ 0x7f8b1c000000] silence_start: 10
+[silencedetect @ 0x7f8b1c000000] silence_end: 15 | silence_duration: 5
+"#;
+
+        let intervals = parse_silence_intervals(stderr).unwrap();
+        assert_eq!(intervals.len(), 1);
+        assert_eq!(intervals[0].start, 10.0);
+        assert_eq!(intervals[0].end, 15.0);
+    }
+
+    #[test]
+    fn test_parse_silence_intervals_at_start() {
+        // Test with silence at the beginning of the file (start = 0)
+        let stderr = r#"
+[silencedetect @ 0x7f8b1c000000] silence_start: 0
+[silencedetect @ 0x7f8b1c000000] silence_end: 2.3 | silence_duration: 2.3
+[silencedetect @ 0x7f8b1c000000] silence_start: 10.0
+[silencedetect @ 0x7f8b1c000000] silence_end: 11.0 | silence_duration: 1.0
+"#;
+
+        let intervals = parse_silence_intervals(stderr).unwrap();
+        assert_eq!(intervals.len(), 2);
+        assert_eq!(intervals[0].start, 0.0);
+        assert_eq!(intervals[0].end, 2.3);
+    }
+
+    #[test]
+    fn test_parse_silence_intervals_continues_to_end() {
+        // Test with silence that continues to the end (no silence_end for last start)
+        // This happens when the file ends in silence
+        let stderr = r#"
+[silencedetect @ 0x7f8b1c000000] silence_start: 10.5
+[silencedetect @ 0x7f8b1c000000] silence_end: 11.2 | silence_duration: 0.7
+[silencedetect @ 0x7f8b1c000000] silence_start: 50.0
+"#;
+
+        // Should only parse the complete interval, ignoring the incomplete one
+        let intervals = parse_silence_intervals(stderr).unwrap();
+        assert_eq!(intervals.len(), 1);
+        assert_eq!(intervals[0].start, 10.5);
+        assert_eq!(intervals[0].end, 11.2);
+    }
+
+    #[test]
+    fn test_parse_silence_intervals_high_precision() {
+        // Test with high precision timestamps
+        let stderr = r#"
+[silencedetect @ 0x7f8b1c000000] silence_start: 10.123456
+[silencedetect @ 0x7f8b1c000000] silence_end: 11.987654 | silence_duration: 1.864198
+"#;
+
+        let intervals = parse_silence_intervals(stderr).unwrap();
+        assert_eq!(intervals.len(), 1);
+        assert_eq!(intervals[0].start, 10.123456);
+        assert_eq!(intervals[0].end, 11.987654);
+    }
+
+    #[test]
+    fn test_parse_silence_intervals_mixed_format() {
+        // Test with mixed output (some ffmpeg headers, then silence data)
+        let stderr = r#"
+ffmpeg version 4.4.2 Copyright (c) 2000-2021 the FFmpeg developers
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'test.mp4':
+  Duration: 00:01:30.00, start: 0.000000, bitrate: 500 kb/s
+[silencedetect @ 0x7f8b1c000000] silence_start: 30.0
+[silencedetect @ 0x7f8b1c000000] silence_end: 35.5 | silence_duration: 5.5
+Some other output here
+[silencedetect @ 0x7f8b1c000000] silence_start: 60.0
+[silencedetect @ 0x7f8b1c000000] silence_end: 62.0 | silence_duration: 2.0
+"#;
+
+        let intervals = parse_silence_intervals(stderr).unwrap();
+        assert_eq!(intervals.len(), 2);
+        assert_eq!(intervals[0].start, 30.0);
+        assert_eq!(intervals[0].end, 35.5);
+        assert_eq!(intervals[1].start, 60.0);
+        assert_eq!(intervals[1].end, 62.0);
+    }
+
+    #[test]
+    fn test_parse_silence_intervals_zero_duration() {
+        // Test with zero duration silence (start = end)
+        // This shouldn't normally happen with silencedetect but should be handled
+        let stderr = r#"
+[silencedetect @ 0x7f8b1c000000] silence_start: 10.0
+[silencedetect @ 0x7f8b1c000000] silence_end: 10.0 | silence_duration: 0.0
+"#;
+
+        let intervals = parse_silence_intervals(stderr).unwrap();
+        assert_eq!(intervals.len(), 1);
+        assert_eq!(intervals[0].start, 10.0);
+        assert_eq!(intervals[0].end, 10.0);
+        assert_eq!(intervals[0].duration(), 0.0);
+    }
+
+    #[test]
+    fn test_parse_silence_intervals_many_intervals() {
+        // Test with many intervals to ensure scaling works
+        let stderr = r#"
+[silencedetect @ 0x7f8b1c000000] silence_start: 10.0
+[silencedetect @ 0x7f8b1c000000] silence_end: 11.0 | silence_duration: 1.0
+[silencedetect @ 0x7f8b1c000000] silence_start: 20.0
+[silencedetect @ 0x7f8b1c000000] silence_end: 21.0 | silence_duration: 1.0
+[silencedetect @ 0x7f8b1c000000] silence_start: 30.0
+[silencedetect @ 0x7f8b1c000000] silence_end: 31.0 | silence_duration: 1.0
+[silencedetect @ 0x7f8b1c000000] silence_start: 40.0
+[silencedetect @ 0x7f8b1c000000] silence_end: 41.0 | silence_duration: 1.0
+[silencedetect @ 0x7f8b1c000000] silence_start: 50.0
+[silencedetect @ 0x7f8b1c000000] silence_end: 51.0 | silence_duration: 1.0
+"#;
+
+        let intervals = parse_silence_intervals(stderr).unwrap();
+        assert_eq!(intervals.len(), 5);
+        for (i, interval) in intervals.iter().enumerate() {
+            let expected_start = (i as f64 + 1.0) * 10.0;
+            assert_eq!(interval.start, expected_start);
+            assert_eq!(interval.end, expected_start + 1.0);
+        }
+    }
+
+    #[test]
+    fn test_parse_silence_intervals_whitespace_variations() {
+        // Test with different whitespace variations
+        let stderr = r#"
+[silencedetect @ 0x7f8b1c000000] silence_start:10.5
+[silencedetect @ 0x7f8b1c000000] silence_end:  11.2 | silence_duration: 0.7
+"#;
+
+        let intervals = parse_silence_intervals(stderr).unwrap();
+        assert_eq!(intervals.len(), 1);
+        assert_eq!(intervals[0].start, 10.5);
+        assert_eq!(intervals[0].end, 11.2);
+    }
+
+    #[test]
+    fn test_parse_silence_intervals_invalid_end_before_start() {
+        // Test error handling when end timestamp is before start
+        // This shouldn't happen with real ffmpeg output, but we should handle it gracefully
+        let stderr = r#"
+[silencedetect @ 0x7f8b1c000000] silence_start: 20.0
+[silencedetect @ 0x7f8b1c000000] silence_end: 10.0 | silence_duration: -10.0
+"#;
+
+        let result = parse_silence_intervals(stderr);
+        assert!(result.is_err());
+        if let Err(e) = result {
+            let error_msg = format!("{}", e);
+            assert!(error_msg.contains("Invalid silence interval"));
+            assert!(error_msg.contains("before start"));
         }
     }
 }

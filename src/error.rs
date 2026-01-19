@@ -45,11 +45,17 @@ pub enum CarveError {
     #[error("ffmpeg not found - please install ffmpeg (https://ffmpeg.org/download.html)")]
     FfmpegNotFound,
 
+    #[error("Silence detection failed: {0}")]
+    SilenceDetectionFailed(String),
+
     #[error("ffmpeg command failed with exit code {code}: {stderr}")]
     FfmpegExecutionFailed { code: i32, stderr: String },
 
     #[error("Failed to parse silence detection output: {0}")]
     SilenceParseError(String),
+
+    #[error("Failed to parse silence intervals: {0}")]
+    SilenceParsingFailed(String),
 
     // Audio extraction errors
     #[error("Audio extraction failed with exit code {code}: {stderr}")]
