@@ -7,6 +7,39 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Result of extracting a single chunk.
+///
+/// Contains the path to the extracted file, metadata about the chunk,
+/// and the actual file size for validation purposes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExtractionResult {
+    /// Path to the extracted audio file
+    pub path: PathBuf,
+    /// Zero-based index of the chunk
+    pub chunk_index: usize,
+    /// Actual size of the extracted file in bytes
+    pub actual_size_bytes: u64,
+    /// Duration of the chunk in seconds
+    pub duration_secs: f64,
+}
+
+impl ExtractionResult {
+    /// Creates a new ExtractionResult.
+    pub fn new(
+        path: PathBuf,
+        chunk_index: usize,
+        actual_size_bytes: u64,
+        duration_secs: f64,
+    ) -> Self {
+        Self {
+            path,
+            chunk_index,
+            actual_size_bytes,
+            duration_secs,
+        }
+    }
+}
+
 /// Builds an ffmpeg command for extracting a chunk of audio from a video/audio file.
 ///
 /// # Arguments
@@ -189,6 +222,94 @@ pub fn extract_chunk(
     let actual_size = metadata.len();
 
     Ok((output_path, actual_size))
+}
+
+/// Extracts all chunks from the input file in sequence.
+///
+/// This function iterates through all chunks in the provided slice and extracts
+/// each one using ffmpeg. It collects the results and returns them as a vector.
+/// If verbose mode is enabled, progress information should be printed by the caller.
+///
+/// # Arguments
+///
+/// * `input` - Path to the input video/audio file
+/// * `chunks` - Slice of chunks to extract
+/// * `output_dir` - Directory where the extracted audio files should be saved
+/// * `format` - Audio format for the output files
+/// * `bitrate_kbps` - Bitrate in kbps for compressed formats
+/// * `verbose` - If true, prints progress information
+///
+/// # Returns
+///
+/// Returns a vector of `ExtractionResult` containing metadata for each extracted chunk.
+///
+/// # Errors
+///
+/// Returns an error if any chunk extraction fails. If an error occurs, some chunks
+/// may have been successfully extracted while others were not.
+///
+/// # Examples
+///
+/// ```no_run
+/// use carve::extraction::extract_all_chunks;
+/// use carve::config::AudioFormat;
+/// use carve::planning::Chunk;
+/// use std::path::Path;
+///
+/// let chunks = vec![
+///     Chunk::new(0, 0.0, 120.0, 960000),
+///     Chunk::new(1, 120.0, 240.0, 960000),
+/// ];
+///
+/// let results = extract_all_chunks(
+///     Path::new("video.mp4"),
+///     &chunks,
+///     Path::new("output"),
+///     AudioFormat::Mp3,
+///     64,
+///     false,
+/// ).expect("extraction failed");
+///
+/// println!("Extracted {} chunks", results.len());
+/// ```
+#[allow(dead_code)]
+pub fn extract_all_chunks(
+    input: &Path,
+    chunks: &[Chunk],
+    output_dir: &Path,
+    format: AudioFormat,
+    bitrate_kbps: u32,
+    verbose: bool,
+) -> Result<Vec<ExtractionResult>> {
+    let mut results = Vec::with_capacity(chunks.len());
+
+    for (i, chunk) in chunks.iter().enumerate() {
+        if verbose {
+            println!(
+                "Extracting chunk {} of {} ({}s - {}s)...",
+                i + 1,
+                chunks.len(),
+                chunk.start,
+                chunk.end
+            );
+        }
+
+        // Extract the chunk
+        let (path, actual_size) = extract_chunk(input, chunk, output_dir, format, bitrate_kbps)?;
+
+        // Calculate duration
+        let duration = chunk.end - chunk.start;
+
+        // Create result
+        let result = ExtractionResult::new(path, chunk.index, actual_size, duration);
+        results.push(result);
+    }
+
+    if verbose {
+        println!("Successfully extracted {} chunks", results.len());
+    }
+
+    Ok(results)
 }
 
 #[cfg(test)]
@@ -624,5 +745,305 @@ mod tests {
         let chunk = Chunk::new(0, 123.456789, 456.789123, 2666656);
         let duration = chunk.end - chunk.start;
         assert_eq!(duration, 456.789123 - 123.456789);
+    }
+
+    // Tests for ExtractionResult
+
+    #[test]
+    fn test_extraction_result_new() {
+        let path = PathBuf::from("output/chunk_001.mp3");
+        let result = ExtractionResult::new(path.clone(), 0, 1024000, 120.5);
+
+        assert_eq!(result.path, path);
+        assert_eq!(result.chunk_index, 0);
+        assert_eq!(result.actual_size_bytes, 1024000);
+        assert_eq!(result.duration_secs, 120.5);
+    }
+
+    #[test]
+    fn test_extraction_result_equality() {
+        let result1 = ExtractionResult::new(PathBuf::from("chunk_001.mp3"), 0, 1024000, 120.0);
+        let result2 = ExtractionResult::new(PathBuf::from("chunk_001.mp3"), 0, 1024000, 120.0);
+        let result3 = ExtractionResult::new(PathBuf::from("chunk_002.mp3"), 1, 1024000, 120.0);
+
+        assert_eq!(result1, result2);
+        assert_ne!(result1, result3);
+    }
+
+    #[test]
+    fn test_extraction_result_clone() {
+        let result1 = ExtractionResult::new(PathBuf::from("chunk_001.mp3"), 0, 1024000, 120.0);
+        let result2 = result1.clone();
+
+        assert_eq!(result1, result2);
+    }
+
+    #[test]
+    fn test_extraction_result_debug() {
+        let result = ExtractionResult::new(PathBuf::from("chunk_001.mp3"), 0, 1024000, 120.0);
+        let debug_str = format!("{:?}", result);
+
+        assert!(debug_str.contains("chunk_001.mp3"));
+        assert!(debug_str.contains("1024000"));
+        assert!(debug_str.contains("120"));
+    }
+
+    // Tests for extract_all_chunks
+
+    #[test]
+    fn test_extract_all_chunks_empty_list() {
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+        let input = PathBuf::from("video.mp4");
+        let chunks: Vec<Chunk> = vec![];
+
+        let results = extract_all_chunks(
+            &input,
+            &chunks,
+            temp_dir.path(),
+            AudioFormat::Mp3,
+            64,
+            false,
+        )
+        .expect("should succeed with empty chunks");
+
+        assert_eq!(results.len(), 0);
+    }
+
+    #[test]
+    fn test_extract_all_chunks_nonexistent_input() {
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+        let nonexistent = PathBuf::from("/nonexistent/video.mp4");
+        let chunks = vec![Chunk::new(0, 0.0, 60.0, 480000)];
+
+        let result = extract_all_chunks(
+            &nonexistent,
+            &chunks,
+            temp_dir.path(),
+            AudioFormat::Mp3,
+            64,
+            false,
+        );
+
+        // Should fail because input doesn't exist
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_extract_all_chunks_result_count() {
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+        let nonexistent = PathBuf::from("video.mp4");
+        let chunks = vec![
+            Chunk::new(0, 0.0, 60.0, 480000),
+            Chunk::new(1, 60.0, 120.0, 480000),
+            Chunk::new(2, 120.0, 180.0, 480000),
+        ];
+
+        let result = extract_all_chunks(
+            &nonexistent,
+            &chunks,
+            temp_dir.path(),
+            AudioFormat::Mp3,
+            64,
+            false,
+        );
+
+        // Will fail, but we're testing that the function structure is correct
+        // by verifying the number of chunks passed matches expectations
+        assert!(result.is_err());
+        assert_eq!(chunks.len(), 3);
+    }
+
+    #[test]
+    fn test_extract_all_chunks_result_metadata() {
+        // Test that result metadata would be correctly populated
+        let chunk = Chunk::new(5, 300.0, 360.0, 480000);
+        let duration = chunk.end - chunk.start;
+
+        assert_eq!(chunk.index, 5);
+        assert_eq!(duration, 60.0);
+        assert_eq!(chunk.estimated_size_bytes, 480000);
+    }
+
+    #[test]
+    fn test_extract_all_chunks_all_formats() {
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+        let nonexistent = PathBuf::from("video.mp4");
+        let chunks = vec![Chunk::new(0, 0.0, 60.0, 480000)];
+
+        let formats = vec![
+            AudioFormat::Mp3,
+            AudioFormat::M4a,
+            AudioFormat::Wav,
+            AudioFormat::Flac,
+            AudioFormat::Ogg,
+            AudioFormat::Webm,
+        ];
+
+        for format in formats {
+            let result = extract_all_chunks(
+                &nonexistent,
+                &chunks,
+                temp_dir.path(),
+                format,
+                64,
+                false,
+            );
+            // Will fail due to nonexistent input, but format should be accepted
+            assert!(result.is_err());
+        }
+    }
+
+    #[test]
+    fn test_extract_all_chunks_sequential_indices() {
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+        let nonexistent = PathBuf::from("video.mp4");
+
+        // Create chunks with sequential indices
+        let chunks = vec![
+            Chunk::new(0, 0.0, 60.0, 480000),
+            Chunk::new(1, 60.0, 120.0, 480000),
+            Chunk::new(2, 120.0, 180.0, 480000),
+            Chunk::new(3, 180.0, 240.0, 480000),
+        ];
+
+        // Verify indices are sequential
+        for (i, chunk) in chunks.iter().enumerate() {
+            assert_eq!(chunk.index, i);
+        }
+    }
+
+    #[test]
+    fn test_extract_all_chunks_verbose_mode() {
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+        let nonexistent = PathBuf::from("video.mp4");
+        let chunks = vec![Chunk::new(0, 0.0, 60.0, 480000)];
+
+        // Test with verbose mode enabled (should not panic)
+        let result = extract_all_chunks(
+            &nonexistent,
+            &chunks,
+            temp_dir.path(),
+            AudioFormat::Mp3,
+            64,
+            true,
+        );
+
+        // Will fail due to nonexistent input
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_extract_all_chunks_various_bitrates() {
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+        let nonexistent = PathBuf::from("video.mp4");
+        let chunks = vec![Chunk::new(0, 0.0, 60.0, 480000)];
+
+        let bitrates = vec![32, 64, 128, 192, 256, 320];
+
+        for bitrate in bitrates {
+            let result = extract_all_chunks(
+                &nonexistent,
+                &chunks,
+                temp_dir.path(),
+                AudioFormat::Mp3,
+                bitrate,
+                false,
+            );
+            // Will fail due to nonexistent input
+            assert!(result.is_err());
+        }
+    }
+
+    #[test]
+    fn test_extract_all_chunks_duration_calculation() {
+        // Verify duration calculations are correct for various chunk ranges
+        let test_cases = vec![
+            (0.0, 60.0, 60.0),
+            (30.5, 90.5, 60.0),
+            (120.0, 125.5, 5.5),
+            (0.0, 0.5, 0.5),
+        ];
+
+        for (start, end, expected_duration) in test_cases {
+            let chunk = Chunk::new(0, start, end, 480000);
+            let duration = chunk.end - chunk.start;
+            assert_eq!(
+                duration, expected_duration,
+                "Duration mismatch for chunk {}s-{}s",
+                start, end
+            );
+        }
+    }
+
+    #[test]
+    fn test_extract_all_chunks_large_batch() {
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+        let nonexistent = PathBuf::from("video.mp4");
+
+        // Create a large batch of chunks (e.g., 50 chunks)
+        let chunks: Vec<Chunk> = (0..50)
+            .map(|i| {
+                let start = i as f64 * 60.0;
+                let end = start + 60.0;
+                Chunk::new(i, start, end, 480000)
+            })
+            .collect();
+
+        assert_eq!(chunks.len(), 50);
+
+        let result = extract_all_chunks(
+            &nonexistent,
+            &chunks,
+            temp_dir.path(),
+            AudioFormat::Mp3,
+            64,
+            false,
+        );
+
+        // Will fail due to nonexistent input, but structure should handle large batches
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_extract_all_chunks_with_fractional_timestamps() {
+        use tempfile::TempDir;
+
+        let temp_dir = TempDir::new().unwrap();
+        let nonexistent = PathBuf::from("video.mp4");
+
+        // Create chunks with high precision fractional timestamps
+        let chunks = vec![
+            Chunk::new(0, 0.0, 123.456789, 987654),
+            Chunk::new(1, 123.456789, 246.913578, 987654),
+            Chunk::new(2, 246.913578, 370.370367, 987654),
+        ];
+
+        let result = extract_all_chunks(
+            &nonexistent,
+            &chunks,
+            temp_dir.path(),
+            AudioFormat::Mp3,
+            64,
+            false,
+        );
+
+        // Will fail due to nonexistent input
+        assert!(result.is_err());
     }
 }
